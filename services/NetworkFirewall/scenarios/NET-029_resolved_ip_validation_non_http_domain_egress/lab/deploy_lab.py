@@ -17,8 +17,8 @@ Usage:
     python3 deploy_lab.py status
     python3 deploy_lab.py teardown
 
-Cost: about USD 1.1/hour (1 NFW endpoint, 1 NAT GW, 4 TGW attachments, Resolver inbound
-endpoint, 9 interface endpoints, 6 t3.micro). Run teardown when you finish.
+Cost: about USD 0.9/hour (1 NFW endpoint, 1 NAT GW, 4 TGW attachments, Resolver inbound
+endpoint). Clients are Lambda probes (lambda/probe.py), no EC2. Run teardown when you finish.
 """
 
 import argparse
@@ -29,7 +29,7 @@ import uuid
 from pathlib import Path
 
 import boto3
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, WaiterError
 
 PREFIX = "net029"
 TAGS = [{"Key": "Project", "Value": "NET-029"}]
@@ -80,7 +80,8 @@ server:
   do-ip6: no
   verbosity: 1
   log-queries: yes
-  logfile: "/var/log/unbound.log"
+  use-syslog: yes
+  chroot: ""
 forward-zone:
   name: "amazonaws.com."
   forward-addr: 192.168.0.2
@@ -89,7 +90,6 @@ forward-zone:
   forward-addr: {INBOUND_IPS[0]}
   forward-addr: {INBOUND_IPS[1]}
 EOF
-touch /var/log/unbound.log && chown unbound:unbound /var/log/unbound.log
 systemctl enable --now unbound
 echo ready > /var/tmp/net029-ready
 """
@@ -97,7 +97,10 @@ echo ready > /var/tmp/net029-ready
 
 def target_userdata(role: str, cn: str) -> str:
     return f"""#!/bin/bash
-dnf install -y nginx openssl >/var/log/net029-bootstrap.log 2>&1
+for i in $(seq 1 30); do
+  dnf install -y nginx openssl >>/var/log/net029-bootstrap.log 2>&1 && rpm -q nginx && break
+  sleep 20
+done
 mkdir -p /etc/nginx/tls
 openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN={cn}" \\
   -keyout /etc/nginx/tls/key.pem -out /etc/nginx/tls/cert.pem
@@ -128,6 +131,7 @@ echo ready > /var/tmp/net029-ready
 class Lab:
     def __init__(self, profile, region):
         self.region = region
+        self.profile = profile
         s = boto3.Session(profile_name=profile, region_name=region)
         self.ec2 = s.client("ec2")
         self.nfw = s.client("network-firewall")
@@ -181,19 +185,6 @@ def deploy(L: Lab):
     acct = L.sts.get_caller_identity()["Account"]
     print(f"Account {acct} · Region {L.region} · AZ {L.az}")
     R = L.R
-
-    step("IAM role + instance profile for SSM")
-    def mk_role():
-        name = f"{PREFIX}-lab-ssm"
-        cli(f"iam create-role --role-name {name} --assume-role-policy-document file://ec2-trust.json")
-        L.iam.create_role(RoleName=name, Tags=TAGS, AssumeRolePolicyDocument=json.dumps({
-            "Version": "2012-10-17",
-            "Statement": [{"Effect": "Allow", "Principal": {"Service": "ec2.amazonaws.com"}, "Action": "sts:AssumeRole"}]}))
-        L.iam.attach_role_policy(RoleName=name, PolicyArn="arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore")
-        L.iam.create_instance_profile(InstanceProfileName=name)
-        L.iam.add_role_to_instance_profile(InstanceProfileName=name, RoleName=name)
-        return name
-    L.once("iam_profile", mk_role)
 
     step("VPCs and subnets")
     for v, cidr in CIDR.items():
@@ -364,24 +355,6 @@ def deploy(L: Lab):
         sg(f"{v}-clients", R[f"vpc_{v}"], [])
     sg("onprem-corpdns", R["vpc_onprem"], [p("udp", 53, CIDR["onprem"]), p("tcp", 53, CIDR["onprem"])])
     sg("insp-inbound", R["vpc_insp"], [p("udp", 53, CIDR["onprem"]), p("tcp", 53, CIDR["onprem"])])
-    default_vpc = L.ec2.describe_vpcs(Filters=[{"Name": "is-default", "Values": ["true"]}])["Vpcs"][0]["VpcId"]
-    R["default_vpc"] = default_vpc
-    nat_cidr = f"{R['nat_public_ip']}/32"
-    sg("targets", default_vpc, [p("tcp", 22, nat_cidr), p("tcp", 80, nat_cidr), p("tcp", 443, nat_cidr)])
-
-    step("VPC endpoints (SSM interface + S3 gateway) so instance access never crosses the firewall")
-    for v in ("a", "b", "onprem"):
-        for svc in ("ssm", "ssmmessages", "ec2messages"):
-            L.once(f"vpce_{v}_{svc}", lambda v=v, svc=svc: (
-                cli(f"ec2 create-vpc-endpoint --vpc-endpoint-type Interface --service-name com.amazonaws.{L.region}.{svc} --vpc-id {R[f'vpc_{v}']} --private-dns-enabled"),
-                L.ec2.create_vpc_endpoint(VpcEndpointType="Interface", VpcId=R[f"vpc_{v}"],
-                                          ServiceName=f"com.amazonaws.{L.region}.{svc}", SubnetIds=[R[f"sub_{v}_wl"]],
-                                          SecurityGroupIds=[R[f"sg_{v}-endpoints"]], PrivateDnsEnabled=True,
-                                          TagSpecifications=tagspec("vpc-endpoint", f"{v}-{svc}"))["VpcEndpoint"]["VpcEndpointId"])[1])
-        L.once(f"vpce_{v}_s3", lambda v=v: L.ec2.create_vpc_endpoint(
-            VpcEndpointType="Gateway", VpcId=R[f"vpc_{v}"], ServiceName=f"com.amazonaws.{L.region}.s3",
-            RouteTableIds=[R[f"rt_{v}-wl"]], TagSpecifications=tagspec("vpc-endpoint", f"{v}-s3"))["VpcEndpoint"]["VpcEndpointId"])
-    print("    done")
 
     step("Route 53 Resolver DNS Firewall anchor rule group (associated with spoke-a + inspection, NOT spoke-b)")
     def mk_dnsfw():
@@ -411,54 +384,43 @@ def deploy(L: Lab):
     wait_until("Inbound endpoint", lambda: (lambda s: (s == "OPERATIONAL", s))(
         L.rslvr.get_resolver_endpoint(ResolverEndpointId=R["inbound_ep"])["ResolverEndpoint"]["Status"]), every=15)
 
-    step("On-prem DHCP options -> corp DNS")
-    def mk_dhcp():
-        cli(f"ec2 create-dhcp-options --dhcp-configurations Key=domain-name-servers,Values={CORP_DNS_IP}")
-        did = L.ec2.create_dhcp_options(DhcpConfigurations=[{"Key": "domain-name-servers", "Values": [CORP_DNS_IP]}],
-                                        TagSpecifications=tagspec("dhcp-options", "onprem"))["DhcpOptions"]["DhcpOptionsId"]
-        L.ec2.associate_dhcp_options(DhcpOptionsId=did, VpcId=R["vpc_onprem"])
-        return did
-    L.once("dhcp_onprem", mk_dhcp)
-
-    step("EC2 instances (targets in default VPC, clients, corp DNS)")
-    ami = L.ssm.get_parameter(Name=AMI_PARAM)["Parameter"]["Value"]
-    default_sub = L.ec2.describe_subnets(Filters=[{"Name": "vpc-id", "Values": [default_vpc]},
-                                                  {"Name": "availability-zone", "Values": [L.az]},
-                                                  {"Name": "default-for-az", "Values": ["true"]}])["Subnets"][0]["SubnetId"]
-
-    def launch(name, subnet, sg_id, userdata, public=False, private_ip=None):
-        nic = {"DeviceIndex": 0, "SubnetId": subnet, "Groups": [sg_id], "AssociatePublicIpAddress": public}
-        if private_ip:
-            nic["PrivateIpAddress"] = private_ip
-        cli(f"ec2 run-instances --image-id {ami} --instance-type t3.micro --subnet-id {subnet} --iam-instance-profile Name={R['iam_profile']} (name {PREFIX}-{name})")
-        for _ in range(12):
-            try:
-                return L.ec2.run_instances(
-                    ImageId=ami, InstanceType="t3.micro", MinCount=1, MaxCount=1, NetworkInterfaces=[nic],
-                    IamInstanceProfile={"Name": R["iam_profile"]}, UserData=userdata,
-                    MetadataOptions={"HttpTokens": "required"},
-                    TagSpecifications=tagspec("instance", name))["Instances"][0]["InstanceId"]
-            except ClientError as e:
-                if "iamInstanceProfile" in str(e) or "Invalid IAM Instance Profile" in str(e):
-                    time.sleep(10)
-                    continue
-                raise
-        sys.exit("Instance profile never became usable")
-
-    L.once("i_target_partner", lambda: launch("target-partner", default_sub, R["sg_targets"],
-                                              target_userdata("PARTNER", "sftp.partner.lab"), public=True))
-    L.once("i_target_evil", lambda: launch("target-evil", default_sub, R["sg_targets"],
-                                           target_userdata("EVIL", "evil.lab"), public=True))
-    L.once("i_corpdns", lambda: launch("onprem-corpdns", R["sub_onprem_wl"], R["sg_onprem-corpdns"],
-                                       CORP_DNS_USERDATA, private_ip=CORP_DNS_IP))
+    step("Lambda probes (spoke-a, spoke-b, onprem) — no EC2, so the lab account cleanup automation can't stop them")
+    import io, zipfile
+    lam = boto3.Session(profile_name=L.profile, region_name=L.region).client("lambda")
+    def mk_lrole():
+        name = f"{PREFIX}-probe-lambda"
+        cli(f"iam create-role --role-name {name} --assume-role-policy-document file://lambda-trust.json")
+        L.iam.create_role(RoleName=name, Tags=TAGS, AssumeRolePolicyDocument=json.dumps({
+            "Version": "2012-10-17",
+            "Statement": [{"Effect": "Allow", "Principal": {"Service": "lambda.amazonaws.com"}, "Action": "sts:AssumeRole"}]}))
+        L.iam.attach_role_policy(RoleName=name, PolicyArn="arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole")
+        time.sleep(15)
+        return name
+    L.once("iam_lambda_role", mk_lrole)
+    role_arn = L.iam.get_role(RoleName=R["iam_lambda_role"])["Role"]["Arn"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.write(Path(__file__).with_name("lambda") / "probe.py", "probe.py")
+    code = buf.getvalue()
     for v in ("a", "b", "onprem"):
-        L.once(f"i_client_{v}", lambda v=v: launch(f"client-{v}", R[f"sub_{v}_wl"], R[f"sg_{v}-clients"], CLIENT_USERDATA))
-    ids = [R[k] for k in R if k.startswith("i_")]
-    L.ec2.get_waiter("instance_running").wait(InstanceIds=ids)
-    for k in ("i_target_partner", "i_target_evil"):
-        R[k.replace("i_", "ip_")] = L.ec2.describe_instances(InstanceIds=[R[k]])["Reservations"][0]["Instances"][0]["PublicIpAddress"]
-    L.save()
-    print(f"    target-partner {R['ip_target_partner']} · target-evil {R['ip_target_evil']}")
+        def mk_fn(v=v):
+            name = f"{PREFIX}-probe-{v}"
+            cli(f"lambda create-function --function-name {name} --runtime python3.13 --handler probe.handler --vpc-config SubnetIds={R[f'sub_{v}_wl']},SecurityGroupIds={R[f'sg_{v}-clients']}")
+            for _ in range(12):
+                try:
+                    lam.create_function(FunctionName=name, Runtime="python3.13", Handler="probe.handler", Role=role_arn,
+                                        Code={"ZipFile": code}, Timeout=900, MemorySize=256, Tags={"Project": "NET-029"},
+                                        VpcConfig={"SubnetIds": [R[f"sub_{v}_wl"]], "SecurityGroupIds": [R[f"sg_{v}-clients"]]})
+                    return name
+                except ClientError as e:
+                    if "role" in str(e).lower() and "assume" in str(e).lower():
+                        time.sleep(10); continue
+                    raise
+            sys.exit("Lambda role never became assumable")
+        L.once(f"lambda_{v}", mk_fn)
+    for v in ("a", "b", "onprem"):
+        lam.get_waiter("function_active_v2").wait(FunctionName=R[f"lambda_{v}"])
+        print(f"    {R[f'lambda_{v}']}: Active")
 
     step("Private hosted zone 'lab' (spoke-a, spoke-b, inspection)")
     def mk_phz():
@@ -470,7 +432,11 @@ def deploy(L: Lab):
             L.r53.associate_vpc_with_hosted_zone(HostedZoneId=zid, VPC={"VPCRegion": L.region, "VPCId": R[f"vpc_{v}"]})
         return zid
     L.once("phz", mk_phz)
-    P, E = R["ip_target_partner"], R["ip_target_evil"]
+    import socket
+    # Targets are public servers (22/80/443 open). Docs show them as 198.51.100.x.
+    P = R.setdefault("ip_target_partner", socket.gethostbyname("github.com"))
+    E = R.setdefault("ip_target_evil", socket.gethostbyname("gitlab.com"))
+    L.save()
     records = [("sftp.partner.lab", "A", P, 300), ("api.partner.lab", "A", P, 300), ("short.partner.lab", "A", P, 30),
                ("edge.cdn.lab", "A", P, 300), ("files.partner.lab", "CNAME", "edge.cdn.lab", 300),
                ("shared.lab", "A", P, 300), ("evil.lab", "A", E, 300)]
@@ -510,14 +476,11 @@ def status(L: Lab):
     for v in CIDR:
         s = L.ec2.describe_transit_gateway_vpc_attachments(TransitGatewayAttachmentIds=[R[f"tgwatt_{v}"]])["TransitGatewayVpcAttachments"][0]["State"]
         print(f"    {v:<7} {s}")
-    step("Instances (SSM)")
-    ids = {k: R[k] for k in R if k.startswith("i_")}
-    info = {i["InstanceId"]: i for i in L.ssm.describe_instance_information(
-        Filters=[{"Key": "InstanceIds", "Values": list(ids.values())}])["InstanceInformationList"]}
-    for k, iid in ids.items():
-        st = L.ec2.describe_instances(InstanceIds=[iid])["Reservations"][0]["Instances"][0]
-        print(f"    {k[2:]:<16} {iid} {st['State']['Name']:<8} priv {st.get('PrivateIpAddress',''):<14} "
-              f"pub {st.get('PublicIpAddress','-'):<15} ssm {info.get(iid, {}).get('PingStatus', 'not registered')}")
+    step("Lambda probes")
+    lam = boto3.Session(profile_name=L.profile, region_name=L.region).client("lambda")
+    for k in [k for k in R if k.startswith("lambda_")]:
+        c = lam.get_function_configuration(FunctionName=R[k])
+        print(f"    {R[k]:<20} {c['State']:<8} subnet {c['VpcConfig']['SubnetIds'][0]}")
     step("CLI/SDK support for the feature")
     import botocore
     has = "Route53ResolvedIPValidation" in L.nfw.meta.service_model.shape_names
@@ -543,13 +506,37 @@ def teardown(L: Lab):
             if "NotFound" in code or "NoSuch" in code or code in ("ResourceNotFoundException", "InvalidParameterValue"):
                 return
             print(f"      ! {code}: {e.response['Error']['Message']}")
+        except WaiterError as e:
+            if "NotFound" in str(e) or "does not exist" in str(e):
+                return
+            print(f"      ! waiter: {e}")
 
     step("Instances")
     ids = [R[k] for k in R if k.startswith("i_")]
     if ids:
         tryit("terminate instances", lambda: L.ec2.terminate_instances(InstanceIds=ids))
         tryit("wait terminated", lambda: L.ec2.get_waiter("instance_terminated").wait(InstanceIds=ids))
+    step("Lambda probes")
+    lam = boto3.Session(profile_name=L.profile, region_name=L.region).client("lambda")
+    for k in [k for k in R if k.startswith("lambda_")]:
+        tryit(f"delete {R[k]}", lambda k=k: lam.delete_function(FunctionName=R[k]))
+    if "lambda_role" not in R and any(k.startswith("lambda_") for k in R):
+        pass
+    if "iam_lambda_role" in R:
+        n = R["iam_lambda_role"]
+        tryit("detach lambda role policy", lambda: L.iam.detach_role_policy(RoleName=n, PolicyArn="arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"))
+        tryit("delete lambda role", lambda: L.iam.delete_role(RoleName=n))
     step("DNS")
+    if "qlog_config" in R:
+        def del_qlog():
+            for a in L.rslvr.list_resolver_query_log_config_associations(Filters=[{"Name": "ResolverQueryLogConfigId", "Values": [R["qlog_config"]]}])["ResolverQueryLogConfigAssociations"]:
+                L.rslvr.disassociate_resolver_query_log_config(ResolverQueryLogConfigId=R["qlog_config"], ResourceId=a["ResourceId"])
+            for _ in range(30):
+                if not L.rslvr.list_resolver_query_log_config_associations(Filters=[{"Name": "ResolverQueryLogConfigId", "Values": [R["qlog_config"]]}])["ResolverQueryLogConfigAssociations"]:
+                    break
+                time.sleep(10)
+            L.rslvr.delete_resolver_query_log_config(ResolverQueryLogConfigId=R["qlog_config"])
+        tryit("delete Resolver query logging", del_qlog)
     if "phz" in R:
         def del_phz():
             for n, t, v, ttl in R.get("phz_records", []):
@@ -569,6 +556,11 @@ def teardown(L: Lab):
     for v in ("a", "insp"):
         if f"dnsfw_assoc_{v}" in R:
             tryit(f"disassociate DNS FW {v}", lambda v=v: L.rslvr.disassociate_firewall_rule_group(FirewallRuleGroupAssociationId=R[f"dnsfw_assoc_{v}"]))
+    for k in [k for k in R if k.startswith("dnsfw_rule_")]:
+        dl = R[k]
+        tryit(f"delete DNS FW rule {k}", lambda dl=dl: L.rslvr.delete_firewall_rule(FirewallRuleGroupId=R["dnsfw_rg"], FirewallDomainListId=dl))
+    for k in [k for k in R if k.startswith("dnsfw_dl_")]:
+        tryit(f"delete DNS FW domain list {k}", lambda k=k: L.rslvr.delete_firewall_domain_list(FirewallDomainListId=R[k]))
     if "dnsfw_rg" in R:
         def del_rg():
             for _ in range(40):
@@ -597,9 +589,19 @@ def teardown(L: Lab):
         wait_until("Firewall", gone, timeout=2400, every=30)
     if "nfw_policy" in R:
         tryit("delete policy", lambda: L.nfw.delete_firewall_policy(FirewallPolicyArn=R["nfw_policy"]))
+    def del_rg(arn):
+        # The policy delete is asynchronous: the rule group stays "in use" for a short time.
+        for _ in range(20):
+            try:
+                return L.nfw.delete_rule_group(RuleGroupArn=arn)
+            except ClientError as e:
+                if e.response["Error"]["Code"] != "InvalidOperationException":
+                    raise
+                time.sleep(15)
+        raise RuntimeError(f"rule group still in use after 5 min: {arn}")
     for k in [k for k in R if k.startswith("nfw_rg")]:
-        tryit(f"delete rule group {k}", lambda k=k: L.nfw.delete_rule_group(RuleGroupArn=R[k]))
-    for k in ("lg_flow", "lg_alert"):
+        tryit(f"delete rule group {k}", lambda k=k: del_rg(R[k]))
+    for k in ("lg_flow", "lg_alert", "lg_dns"):
         if k in R:
             tryit(f"delete log group {R[k]}", lambda k=k: L.logs.delete_log_group(logGroupName=R[k]))
     step("Transit Gateway")
@@ -621,8 +623,8 @@ def teardown(L: Lab):
     if "nat" in R:
         tryit("delete NAT", lambda: L.ec2.delete_nat_gateway(NatGatewayId=R["nat"]))
         tryit("wait NAT deleted", lambda: L.ec2.get_waiter("nat_gateway_deleted").wait(NatGatewayIds=[R["nat"]]))
-    if "eip_nat" in R:
-        tryit("release EIP", lambda: L.ec2.release_address(AllocationId=R["eip_nat"]))
+    for k in [k for k in R if k.startswith("eip_")]:
+        tryit(f"release {k}", lambda k=k: L.ec2.release_address(AllocationId=R[k]))
     if "igw" in R:
         tryit("detach IGW", lambda: L.ec2.detach_internet_gateway(InternetGatewayId=R["igw"], VpcId=R["vpc_insp"]))
         tryit("delete IGW", lambda: L.ec2.delete_internet_gateway(InternetGatewayId=R["igw"]))

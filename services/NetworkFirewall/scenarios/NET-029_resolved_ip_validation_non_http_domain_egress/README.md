@@ -1,7 +1,7 @@
 # NET-029 — Network Firewall Resolved IP Validation: Domain Egress Control Beyond HTTP/HTTPS and SNI Spoofing
 
 **Tier:** Case analysis — design scenario, no lab yet
-**Status:** Design written on 2026-11-10 from the Route 53 resolved IP validation launch (2026-10-21). The CLI-first replication method is defined below. It hasn't been run in a lab yet.
+**Status:** Design written on 2026-11-10 from the Route 53 resolved IP validation launch (2026-10-21). The CLI-first replication method is defined below. Extended on 2026-11-24 with two sanitized field cases (bypass through IP-based pass rules, and an engine stall with a standalone resolved-domain domain list). Lab redeployed on 2026-11-30. All tests and results are in the [Test plan](#test-plan).
 **Services:** AWS Network Firewall (firewall policy, stateful rule groups, Suricata) · Route 53 Resolver · Route 53 Resolver DNS Firewall · CloudWatch Logs · EC2 · Systems Manager
 
 ![Architecture: resolved IP validation — DNS answer recorded, SFTP to the resolved IP passes, unresolved IP is dropped](architecture.png)
@@ -97,8 +97,88 @@ Syntax rules: wrap the domain in double quotes. Use one keyword per rule, with c
 6. **Sessions dropped when the feature was enabled** → engine restart plus a stream exception policy of `DROP`/`REJECT`.
 7. **"Change rejected" on the policy** → a DNS Firewall association swap is still running. Wait for `FirewallPolicyStatus = ACTIVE`.
 8. **Clients on premises fail** → they resolve with on-premises DNS, so the AWS Resolver never saw the answer. Forward their DNS to an inbound endpoint in an associated VPC (unverified), or exclude them from `SourceIPRanges`.
+9. **A spoofed SNI still completes TLS to an allowed IP range** → look for `pass tcp`/`pass ip` rules to that destination without `flow:` (field case A): `grep -nE '^pass (tcp|ip) ' rules.txt | grep -v 'flow:'`.
+10. **The allowing rule doesn't appear in the alert log** → the matching `pass` has no companion `alert` rule.
+11. **All egress stalls right after switching a domain list to `AWS_ROUTE_53_RESOLVED_DOMAIN`** (field case B) → roll back first. Then check the Stateful engine metrics: `ReceivedPackets`/`PassedPackets` at 0 with `DroppedPackets` at 0 means an engine stall, not a rule drop. Escalate with the metrics, the flow logs and the CloudTrail `UpdateRuleGroup` events.
+
+## Field Cases (sanitized)
+
+Two real support cases showed how the feature behaves in production rule sets. Each case covers a dimension that the design and the first lab round didn't cover: **security** (can it be bypassed?) and **availability** (does it scale?).
+
+### Field case A — IP-based `pass tcp` rules bypass SNI + resolved-domain checks
+
+**Context.** Fintech, centralized dev egress firewall in STRICT_ORDER, about 1,100 rules. TLS allow rules use the alert + pass pair pattern with `tls.sni` + `aws_route_53_resolved_domain`. The policy has `Action = ALERT`, `DNSExpiryExceptionPolicy = CONTINUE` and `SourceIPRanges = 0.0.0.0/0`. The default actions are `aws:alert_established_app_layer_to_server` + `aws:drop_established_app_layer_to_server`.
+
+**Symptom.** A spoofed SNI to an unrelated host was reset during TLS, as expected. But a spoofed SNI (`allowed.example.com`) to an IP of an observability SaaS completed TLS, and the SaaS answered `HTTP 403`. The alert log had no entry for that flow.
+
+**Root cause.** A legacy exception for the SaaS ranges:
+
+```
+pass tcp $HOME_NET any -> @SAAS_RANGES 443 (msg:"IP-based SaaS"; sid:9000; rev:1;)
+```
+
+- It has no `flow:` keyword, so it matches the **SYN**. The documentation states that "a TCP rule might match on the first packet of a TCP handshake before the stateful engine can identify the application protocol". It also states that once a packet matches a `pass` rule, the engine stops inspecting that flow. The TLS rules never see the ClientHello, wherever they are in the order.
+- It was the only IP-based pass without a companion `alert` rule, so the allowed flow left no trace in the alert log.
+- The policy-level check can't close this gap, even in `DROP`/`REJECT`. It checks that the IP was resolved **for some domain** (per-IP cache, recorded per AZ), not that it matches the SNI.
+
+**Reach of the bypass.** Every IP-based pass limits the bypass to its own destinations. On a shared SaaS or CDN range, the SNI/Host selects any tenant or service behind those IPs (cross-tenant exfiltration). On SSH or all-port rules, any TCP protocol reaches that IP, and an SSH/proxy service on it can tunnel elsewhere. SNI, Host, DNS changes or `curl --connect-to` can't make the connection terminate at a different IP, because the firewall matches the IP header destination.
+
+**Fix pattern.**
+
+```
+## 443 to an IP list: SNI + resolved domain, with a log pair (no pass tcp needed for the handshake)
+alert tls $HOME_NET any -> @SAAS_RANGES 443 (tls.sni; dotprefix; content:".saas.example"; nocase; endswith; aws_route_53_resolved_domain:".saas.example"; msg:"LOG SaaS"; ssl_state:client_hello; flow:to_server, established; sid:1009000; rev:1;)
+pass  tls $HOME_NET any -> @SAAS_RANGES 443 (tls.sni; dotprefix; content:".saas.example"; nocase; endswith; aws_route_53_resolved_domain:".saas.example"; msg:"SaaS"; ssl_state:client_hello; flow:to_server, established; sid:9000; rev:2;)
+
+## Fixed-IP SSH: require the protocol and an established flow
+pass ssh $APP_DEV any -> 198.51.100.10 22 (msg:"SSH fixed IP"; flow:to_server, established; sid:9001; rev:2;)
+```
+
+Before you delete a legacy IP pass, change it to `alert ... flow:to_server, established` for a few days and check what still depends on it.
+
+### Field case B — Domain list with only `AWS_ROUTE_53_RESOLVED_DOMAIN` stalls the stateful engine
+
+**Context.** Media/education company, QA egress firewall (2 AZs, STRICT_ORDER). The only default action is `aws:alert_established_app_layer_to_server`, with **no default drop**. A domain list allowlist with 223 wildcard domains uses `[HTTP_HOST, TLS_SNI]`.
+
+**Change.** Through IaC, the target types of that domain list were changed to `[AWS_ROUTE_53_RESOLVED_DOMAIN]` only. Consumed capacity went from 447 to 223, one generated rule per domain. The change was rolled back about 4 minutes later.
+
+**What the data showed.**
+
+```
+t+0:00  rule group updated
+t+0:30  probes still OK (sync time)
+t+0:35  100% timeouts on every probe target, HTTP and HTTPS
+t+4:20  rollback
+t+5:05  recovered
+```
+
+- **CloudWatch, Stateful engine, both AZs:** `ReceivedPackets` and `PassedPackets` = **0** for 3–4 minutes. **`DroppedPackets` = 0** for the whole window. On recovery, `StreamExceptionPolicyPackets` spiked (about 3,000–3,700 per AZ) and `DnsResolvedFlows` jumped to about 90,000 per AZ, consistent with lost flow state.
+- **Flow logs:** egress flows went from about 5,000 to 77,000 per minute (client retry storm). 99% were SYN-only (`tcp_flags=02`, `state=new`, ≤ 3 packets) with no server-side record. `route53_resolved_ip=true` on over 99% of them, so the destinations **were** resolved.
+- **Protocols outside the domain list failed too.** NTP (UDP 123, separate `pass` rule group after the list) and Kafka (TCP 9092, separate `pass` before the list) both failed.
+- **The customer saw a gradation.** 1 domain: about 5% slow or failed probes. 50 domains: about 30 timeouts. 223 domains: total outage. `[HTTP_HOST, TLS_SNI, AWS_ROUTE_53_RESOLVED_DOMAIN]` on the same 223 domains: no impact.
+
+**Why it isn't a rule-logic problem.** The documentation says that an allow list whose only target type is `AWS_ROUTE_53_RESOLVED_DOMAIN` is **additive**. It doesn't add a default drop, and with no default drop in the policy, nothing should block. It also says that resolved-domain rules match **at the IP layer, across all protocols**, unless they are combined with `TLS_SNI`/`HTTP_HOST`. In that case the condition inherits the protocol rule's scope. So the standalone list evaluates N IP-layer rules on **every packet of every protocol**. The combined list evaluates the condition only inside the TLS/HTTP rules. Zero drops together with zero received packets points to an engine-level stall, which needs service-team analysis.
+
+Full analysis, root cause and the service-side fix: [NET-037](../NET-037_resolved_domain_only_domain_list_stateful_engine_stall/).
+
+**Takeaways.** Treat a standalone `AWS_ROUTE_53_RESOLVED_DOMAIN` domain list as an unvalidated pattern at scale. Prefer the combined target types, or hand-written rules scoped by protocol, ports and `flow:`. Roll out with a rollback plan, and monitor `ReceivedPackets`, `DroppedPackets` and `StreamExceptionPolicyPackets`.
+
+### Operational limits and pitfalls (from the lab and both field cases)
+
+| Pitfall | Effect | Mitigation |
+|---|---|---|
+| IP-based `pass tcp`/`pass ip` without `flow:` | Bypasses every app-layer check for that IP/port from the SYN | `pass tls`/`pass ssh` with `flow:to_server, established`. The `*_established_app_layer` default actions already allow the handshake |
+| `pass` without a companion `alert` | The allowing rule is invisible in the alert log | Lint every pass for a preceding alert with the same match |
+| Policy-level check seen as an SNI check | False sense of safety: it only checks "resolved for some domain" | SNI + `aws_route_53_resolved_domain` in **every** TLS pass |
+| Domain list with **only** `AWS_ROUTE_53_RESOLVED_DOMAIN` | IP-layer rules on all protocols. In the field case the engine stalled at 223 domains | Combine with `TLS_SNI`/`HTTP_HOST`, or write scoped Suricata rules |
+| Shared SaaS/CDN destination ranges | SNI/Host reaches other tenants behind an allowed IP | Narrow ranges. Resolved-domain + SNI rules |
+| Reading the policy with an old SDK/CLI | The `Route53ResolvedIPValidation` block isn't shown | botocore ≥ 1.44. Don't assume the block is missing |
 
 ## Lab Reproduction Notes
+
+![Lab topology: spoke-a (associated), spoke-b (not associated) and a simulated on-prem VPC with Lambda probes, TGW to the inspection VPC with Network Firewall, NAT and a Resolver inbound endpoint](lab-topology.png)
+
+`lab_diagram.py` regenerates this view: `python3 lab_diagram.py`. The lab uses Lambda probes, not EC2 (`lab/lambda/probe.py`). `architecture.png` shows the design. This view shows what `lab/deploy_lab.py` builds.
 
 Minimum lab: one account and one VPC with Network Firewall already in the egress path (distributed model). Add one EC2 test instance managed by SSM and a lab firewall policy with default action order. Cost drivers: firewall endpoint hours, NAT Gateway and CloudWatch Logs ingestion. Tear down the same day.
 
@@ -222,14 +302,36 @@ aws logs delete-log-group --log-group-name /nfw/riv-lab/alert
 ```
 If `delete-firewall-rule-group` fails, list the associations again. The association that Network Firewall manages can take time to go away.
 
-### Open questions to settle in the lab
+### Test plan
 
-- The exact parent key inside `FirewallPolicy`, and the flow log field that tags a validation failure.
-- The evaluation order between the policy-level check and the stateful rule groups.
-- CNAME chains: does the rule match the queried name, the CNAME target, or both?
-- Cache duration beyond the TTL, multiple A records, and AAAA answers.
-- Whether `SourceIPRanges` omitted covers TGW spoke CIDRs in the centralized model. The documentation names only the firewall VPC and "additional VPCs attached to the firewall".
-- Whether answers served through a Resolver inbound endpoint (on-premises clients) count as resolved.
+All lab tests in one place. T0–T12 ran on 2026-11-10/12 (single AZ, `us-east-2a`). T13–T20 come from field cases and support escalations, and are pending. Each probe step is a Lambda invocation (`lab/lambda/probe.py`): `dns`, `tcp`, `tls` (custom SNI), `http` (custom Host), `ssh`/`banner`, `doh`, `hold` (keep-alive gap meter), `watch`.
+
+| # | What it validates | Status | Result |
+|---|---|---|---|
+| T0 | Baseline: classic SNI-only allowlist (feature OFF) | ✅ Done | SNI spoofing, SSH to any host and Host spoofing all pass |
+| T1 | Turning the feature on in `ALERT`: does it cut open sessions, and new ones? | ✅ Done (re-run 2026-11-30) | Yes, both. The stateful engine restarts during the sync (update → `IN_SYNC` in ~43 s). With `StreamExceptionPolicy=DROP`, an open HTTPS keep-alive broke ~15 s after the update (an SSH session at ~25 s in the first run), and **new** TCP connections timed out for ~8 s. `StreamExceptionPolicyPackets` and `DroppedPackets` both counted 13. boto3/botocore 1.44.0 supports the field; AWS CLI v2 2.34.49 doesn't |
+| T2 / T2b / T2c | What `ALERT` writes, and the default `SourceIPRanges` scope | ✅ Done (re-run 2026-12-02) | The tag is `event.netflow.route53_resolved_ip` in the FLOW log (shown as 1/0 in Logs Insights) and the `DnsResolvedFlows` / `DnsUnresolvedFlows` metrics; the ALERT log gets nothing from the policy level. With the field omitted, a client **in the firewall VPC** is validated, but TGW spoke CIDRs are **not** (the field doesn't appear). Listing the spoke CIDRs explicitly fixes it. Policy syncs took 58–371 s |
+| T3 / T3b | SSH allowlist by resolved domain | ✅ Done (re-run 2026-12-03) | Works. A blocked SSH connects at TCP and receives the server banner, then hangs (no RST); the ALERT log has one `blocked` line per retransmission. **T3-4:** an IP that belongs to the allowed provider but was resolved for another name is blocked too — the rule checks the queried name, not who owns the IP. A domain list with only `AWS_ROUTE_53_RESOLVED_DOMAIN` is created without error |
+| T4 | SNI + resolved domain against a spoofed SNI | ✅ Done | Spoofed SNI is blocked, even with the policy in `ALERT` (the rule doesn't match, the default action drops) |
+| T5 | `DROP` vs `REJECT`, and whether changing `Action` cuts sessions | ✅ Done | `DROP` = timeout, `REJECT` = immediate RST (UDP: drop). Changing `Action` doesn't restart the engine (keep-alive survived). Syncs took 27–241 s |
+| T6 (b–e) | CNAME chains | ✅ Done | The rule matches the **queried name**, not the CNAME target. Right after a rule sync, a first attempt can fail for a few seconds (not reliably reproducible) |
+| T7 / T7b | Cache entry lifetime vs TTL | ✅ Done | A 30 s TTL entry stayed valid ≥ 46 min with traffic and ≥ 97 min idle. No expiry observed, so `DNSExpiryExceptionPolicy` wasn't exercised |
+| T8 | Unassociated VPC (spoke-b) and cache scope | ✅ Done | Resolutions from an unassociated VPC don't count. The cache is shared per AZ across associated VPCs: an IP resolved by any associated VPC passes for every validated source in that AZ |
+| T9 / T9b | On-premises clients through a Resolver inbound endpoint | ✅ Done | Answers through an inbound endpoint in an associated VPC count; on-prem's own DNS doesn't. DNS Firewall also filters queries that arrive through the inbound endpoint |
+| T10 / T10d | Public DNS, DoT and DoH; negative verdict | ✅ Done | They don't bypass validation (unless another client resolved the same shared IP). A rejected IP stays rejected for ~10 s even if it is resolved right after |
+| T11 | Shared IP behind several names | ✅ Done | Validation checks the IP, so any name that points to an allowed IP passes |
+| T12 | `SourceIPRanges: []` and `BypassDestinationValidationIPRanges` | ✅ Done | `[]` validates nothing. The bypass skips only the policy level; resolved-domain rules still evaluate |
+| T13 | IP-based `pass tcp` vs SNI + resolved-domain rule (field case A) | ⏳ Pending | — |
+| T14 | Policy-level `REJECT` vs a matching `pass` rule for an unresolved IP | ⏳ Pending | — |
+| T15 | Resolved-domain rule attached while the policy has no setting: firewall status, policy `Errors`, which rules still enforce | ⏳ Pending | — |
+| T16 | Standalone resolved-domain domain list at scale (field case B) | ⏸ Deferred | Needs a load generator. Mechanism explained by the service team (per-packet evaluation cost) |
+| T17 | Turning the feature **off** also restarts the engine; gap for **new** connections during the restart | ⏳ Pending | — |
+| T18 | Combined vs resolved-only target types: removing `TLS_SNI` opens non-443 ports and other protocols | ⏳ Pending | — |
+| T19 | `BypassDestinationValidationIPRanges` with 101 entries: API error | ⏳ Pending | — |
+| T20 | IAM/SCP denying `route53resolver:AssociateFirewallRuleGroupWithService`: error returned by `UpdateFirewallPolicy` | ⏳ Pending | — |
+| — | First AWS CLI version that supports `Route53ResolvedIPValidation` | ⏳ Pending | 2.34.49 doesn't |
+
+Still open after T0–T12: the real cache lifetime (needs a multi-hour test) and console screenshots.
 
 ## Learning Exercises
 
@@ -238,3 +340,6 @@ If `delete-firewall-rule-group` fails, list the associations again. The associat
 3. **SSH by domain:** replace the TLS rules with the SFTP allowlist pattern. Test `nc -vz <partner-host> 22` against an IP-only connection.
 4. **DoH bypass attempt:** resolve through a public DNS-over-HTTPS service from the instance and connect to the answer. Explain why validation fails, and what blocks the DoH request itself.
 5. **Centralized model:** move the test instance into a TGW spoke and repeat with and without explicit `SourceIPRanges` to settle the open question.
+6. **T13 — IP pass vs SNI rule (field case A):** add `pass tcp $HOME_NET any -> <ip-set> 443` without `flow:` after the SNI + resolved-domain TLS rules. Send a spoofed SNI to an IP in the set (`openssl s_client -connect <ip>:443 -servername allowed.example.com`). Expected: TLS completes and there is no alert. Repeat with `flow:to_server, established` on the pass and compare.
+7. **T14 — Policy level vs pass rule:** set `Action = REJECT` and add a `pass tcp` to an IP that nobody resolves. Check whether the SYN gets an RST (the policy wins) or the connection opens (the pass wins).
+8. **T16 — Standalone resolved-domain domain list at scale (field case B):** switch a domain list to `[AWS_ROUTE_53_RESOLVED_DOMAIN]` with 1, 50 and 200+ targets under sustained load from several clients. Watch `ReceivedPackets`, `DroppedPackets` and `StreamExceptionPolicyPackets`, and run a probe loop. ⚠️ Lab account only, with a scripted rollback ready.

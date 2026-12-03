@@ -32,6 +32,7 @@ Scenarios come in two tiers, declared at the top of every scenario README so you
 - **[NET-020](services/TransitGateway/scenarios/NET-020_stno_console_scan_pagination/)** — STNO console hides pending TGW requests past one DynamoDB Scan page · Public Sector / Research Computing
 - **[NET-023](services/WAF/scenarios/NET-023_per_account_login_failure_limiting/)** — Per-account login failure limiting on a custom OAuth token endpoint · SaaS
 - **[NET-024](services/WAF/scenarios/NET-024_custom_block_response_managed_rule_groups/)** — One custom block response for every WAF block, including AWS managed rule groups · Banking
+- **[NET-035](services/WAF/scenarios/NET-035_brotli_decoder_cve_header_rule_before_terminating_allows/)** — Brotli decoder CVE behind CloudFront: block the `Content-Encoding` header before terminating Allow rules · Transportation
 
 **Case analysis**
 
@@ -45,6 +46,13 @@ Scenarios come in two tiers, declared at the top of every scenario README so you
 - **[NET-027](services/WAF/scenarios/NET-027_sqli_managed_rule_blocks_jql_query_args/)** — SQLi managed rule blocks issue-tracker JQL/ZQL query arguments after a web ACL override change · Pension Administration Software
 - **[NET-028](services/WAF/scenarios/NET-028_waf_log_filter_keep_block_count/)** — AWS WAF logging filter that keeps BLOCK and Count matches while dropping benign ALLOW traffic · Media / Video Streaming
 - **[NET-029](services/NetworkFirewall/scenarios/NET-029_resolved_ip_validation_non_http_domain_egress/)** — Network Firewall resolved IP validation: domain egress control beyond HTTP/HTTPS and SNI spoofing · Regulated Financial Services
+- **[NET-030](services/R53/scenarios/NET-030_intermittent_dns_failures_fail_closed_firewall_linklocal_limit/)** — Intermittent per-host DNS outages: link-local 1,024 pps limit vs fail-closed DNS Firewall · Technology / Internal Platform
+- **[NET-031](services/WAF/scenarios/NET-031_residential_proxy_pool_bot_control_label_scoping/)** — Residential proxy pool with real browsers evades Bot Control ML: scope label rules to the abused endpoints · Retail / E-commerce
+- **[NET-032](services/NetworkFirewall/scenarios/NET-032_resolved_ip_validation_az_scope_tgw_peering/)** — Network Firewall resolved IP validation fails across AZs for clients behind a TGW peering · Consumer Internet / On-demand Services
+- **[NET-037](services/NetworkFirewall/scenarios/NET-037_resolved_domain_only_domain_list_stateful_engine_stall/)** — Network Firewall stateful engine stall with a resolved-domain-only domain list · Media / Education
+- **[NET-034](services/WAF/scenarios/NET-034_recon_tool_preventive_baseline_blue_green_fms/)** — Automated reconnaissance tool with a known User-Agent: a preventive WAF baseline for blue/green web ACLs · Public Sector
+- **[NET-036](services/WAF/scenarios/NET-036_captcha_attempts_billed_on_challenge_only_webacl/)** — CAPTCHA attempts billed on a Challenge-only web ACL: block the solver before the interstitial · Public Sector
+- **[NET-033](services/WAF/scenarios/NET-033_agentic_attack_tool_static_fingerprints_count_mode_controls/)** — Agentic attack tool evades static fingerprint rules: the controls that would stop it are in Count · HR Tech
 
 ## Structure
 

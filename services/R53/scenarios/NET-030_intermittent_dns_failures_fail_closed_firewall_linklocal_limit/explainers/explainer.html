@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NET-030 — Intermittent ~2 s DNS outages per host: VPC Resolver, fail-closed DNS Firewall and the 1,024 pps limit</title>
+<style>
+:root{
+  --bg:#fbfbfa;--fg:#1d1d1f;--muted:#5f6368;--card:#ffffff;--line:#e3e3e0;
+  --accent:#2f6fde;--ok:#0ca30c;--okt:#006300;--bad:#d03b3b;--warn:#fab219;--warnt:#8a5a00;--code:#f3f3f1;--track:#dfe8fb;
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#141416;--fg:#e8e8ea;--muted:#a0a3a8;--card:#1c1c1f;--line:#2e2e33;
+  --accent:#7aa7ff;--ok:#0ca30c;--okt:#0ca30c;--bad:#ff7a70;--warn:#fab219;--warnt:#fab219;--code:#232327;--track:#22304a;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:1.75rem;line-height:1.25;margin:0 0 8px}
+h2{font-size:1.35rem;margin:48px 0 12px;padding-top:12px;border-top:1px solid var(--line)}
+h3{font-size:1.08rem;margin:24px 0 8px}
+p,li{margin:6px 0}
+.lead{color:var(--muted);font-size:1.05rem}
+.meta{font-size:.85rem;color:var(--muted)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;margin:8px 0;white-space:pre}
+pre code{background:none;padding:0}
+table{width:100%;border-collapse:collapse;margin:10px 0;font-size:.9rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+th{font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+.callout{border-left:4px solid var(--warn);background:var(--card);padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+.callout.info{border-left-color:var(--accent)}
+.callout.bad{border-left-color:var(--bad)}
+.callout.ok{border-left-color:var(--ok)}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;margin:20px 0}
+nav.toc ol{margin:4px 0;padding-left:20px;columns:2;column-gap:24px}
+@media (max-width:640px){nav.toc ol{columns:1}}
+a{color:var(--accent)}
+abbr[data-tip]{text-decoration:underline dotted;cursor:help;position:relative}
+abbr[data-tip]:hover::after,abbr[data-tip]:focus::after{content:attr(data-tip);position:absolute;left:0;top:1.6em;z-index:10;background:var(--fg);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:.8rem;width:260px;line-height:1.35}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid currentColor;margin-right:4px}
+.tag.a{color:var(--accent)}.tag.b{color:var(--bad)}.tag.ok{color:var(--okt)}
+/* flow */
+#flow svg{width:100%;height:auto;display:block}
+#flow .node rect{fill:var(--card);stroke:var(--line);stroke-width:1.5;transition:stroke .3s}
+#flow .node text{fill:var(--fg);font-size:12.5px;text-anchor:middle}
+#flow .node text.sub{fill:var(--muted);font-size:10.5px}
+#flow .node.on rect{stroke:var(--accent);stroke-width:2.5}
+#flow .node.fail rect{stroke:var(--bad);stroke-width:2.5;stroke-dasharray:5 3}
+#flow .edge{stroke:var(--muted);stroke-width:2;fill:none;opacity:.25;transition:opacity .3s}
+#flow .edge.on{opacity:1;stroke:var(--accent)}
+#flowtxt{min-height:5.2em}
+.stepnav{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+/* timeline */
+.tl{position:relative;height:34px;background:var(--code);border-radius:6px;margin:6px 0 2px;overflow:hidden}
+.tl span{position:absolute;top:6px;height:22px;border-radius:4px}
+.tl .to{background:var(--warn)}
+.tl .sf{background:var(--bad)}
+.tlax{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted)}
+.legend{display:flex;gap:16px;font-size:.85rem;margin:6px 0;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+/* simulator */
+.sim label{display:block;margin:10px 0 2px;font-size:.92rem}
+.sim input[type=range]{width:100%}
+.sim .val{font-weight:600;font-variant-numeric:tabular-nums}
+.meter{height:14px;background:var(--track);border-radius:999px;position:relative;margin:10px 0 4px}
+.meter .fill{height:100%;border-radius:999px;transition:width .3s,background .3s}
+.meter .lim{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--fg)}
+.big{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+.status{font-weight:600}
+/* cli cards */
+.cli{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:14px 0}
+.cli h4{margin:0 0 4px;font-size:1rem}
+.cli .goal{margin:0 0 6px;color:var(--muted);font-size:.92rem}
+.cli .pre-wrap{position:relative}
+.cli .copy{position:absolute;top:6px;right:6px;font-size:.75rem;padding:2px 8px}
+.cli .exp{font-size:.88rem;margin:4px 0 0}
+.phase{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+details{margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+@media (prefers-reduced-motion: reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Intermittent ~2 s DNS outages on one host: two different faults with the same symptom</h1>
+<p class="lead">One ECS host loses DNS resolution for 2–4 s and then recovers on its own. The events do not share one pattern: two are lost queries, four are fast SERVFAIL responses. Each pattern has a different cause and a different test.</p>
+<p class="meta">NET-030 · Route 53 Resolver · DNS Firewall · ECS on EC2 · all names, IDs and IPs are examples</p>
+
+<nav class="toc"><strong>Contents</strong>
+<ol>
+<li><a href="#what">What the customer reports</a></li>
+<li><a href="#chain">How the name resolves (step by step)</a></li>
+<li><a href="#patterns">The two failure patterns</a></li>
+<li><a href="#hyp">Hypotheses and how to test them</a></li>
+<li><a href="#sim">Simulator: does the host reach 1,024 pps?</a></li>
+<li><a href="#answers">Answer to each question</a></li>
+<li><a href="#errors">Common mistakes</a></li>
+<li><a href="#cli">How to replicate it (CLI-first)</a></li>
+</ol></nav>
+
+<h2 id="what">1. What the customer reports</h2>
+<p>The customer runs ECS tasks on EC2 instances with <abbr tabindex="0" data-tip="ECS network mode in which all tasks share the instance ENI and its private IP.">bridge networking</abbr>. Each task has a proxy sidecar. All DNS queries from the host leave through the same ENI to the <abbr tabindex="0" data-tip="Route 53 Resolver at the VPC base address + 2 (for example 10.0.0.2) or at 169.254.169.253.">VPC Resolver</abbr>.</p>
+<ul>
+<li>For 2–4 s, <strong>one host</strong> cannot resolve names. The other hosts in the VPC work at that moment.</li>
+<li>Each event hits a different host. Six events in eight days, in two AZs.</li>
+<li>About 1,200 outbound requests fail per event. A high-severity alarm fires.</li>
+<li>Client errors: a DNS read timeout (no answer) and Go's <code>server misbehaving</code> (SERVFAIL or another unusable answer).</li>
+</ul>
+<p>Questions: (1) what the provider side shows and why, (2) whether the hosts exceed the 1,024 pps per-ENI limit, (3) whether upstream resolution failed, (4) mitigations, (5) a per-ENI metric, and later (6) whether DNS Firewall evaluates answers served from the Resolver cache.</p>
+
+<h2 id="chain">2. How the name resolves</h2>
+<p>The client looks up <code>api.region.example.com</code>. Select <strong>Next</strong> to follow the query. <strong>Failure points</strong> marks where it can break.</p>
+<div class="card" id="flow">
+<svg viewBox="0 0 720 300" role="img" aria-label="DNS resolution chain from the task to the VPC endpoint">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor" style="color:var(--muted)"/></marker></defs>
+  <path class="edge" data-e="1" d="M130,60 H175" marker-end="url(#ar)"/>
+  <path class="edge" data-e="2" d="M305,60 H350" marker-end="url(#ar)"/>
+  <path class="edge" data-e="3" d="M480,60 H525" marker-end="url(#ar)"/>
+  <path class="edge" data-e="4" d="M590,90 V175" marker-end="url(#ar)"/>
+  <path class="edge" data-e="5" d="M525,210 H480" marker-end="url(#ar)"/>
+  <path class="edge" data-e="6" d="M350,210 H305" marker-end="url(#ar)"/>
+  <g class="node" data-n="1"><rect x="10" y="30" width="120" height="60" rx="8"/><text x="70" y="56">Task + proxy</text><text class="sub" x="70" y="74">N tasks per host</text></g>
+  <g class="node" data-n="2"><rect x="180" y="30" width="125" height="60" rx="8"/><text x="242" y="56">Instance ENI</text><text class="sub" x="242" y="74">1,024 pps link-local</text></g>
+  <g class="node" data-n="3"><rect x="355" y="30" width="125" height="60" rx="8"/><text x="417" y="56">VPC Resolver</text><text class="sub" x="417" y="74">10.0.0.2 · cache</text></g>
+  <g class="node" data-n="4"><rect x="530" y="30" width="125" height="60" rx="8"/><text x="592" y="56">DNS Firewall</text><text class="sub" x="592" y="74">fail-open: DISABLED</text></g>
+  <g class="node" data-n="5"><rect x="530" y="180" width="160" height="60" rx="8"/><text x="610" y="204">Public CNAME</text><text class="sub" x="610" y="222">api.region… TTL 30 s</text></g>
+  <g class="node" data-n="6"><rect x="355" y="180" width="125" height="60" rx="8"/><text x="417" y="204">Private zone</text><text class="sub" x="417" y="222">prod.api.region… alias</text></g>
+  <g class="node" data-n="7"><rect x="180" y="180" width="125" height="60" rx="8"/><text x="242" y="204">VPC endpoint</text><text class="sub" x="242" y="222">private IPs per AZ</text></g>
+</svg>
+<div id="flowtxt"></div>
+<div class="stepnav">
+  <button id="prev">Previous</button><button id="next" class="primary">Next</button>
+  <button id="fails">Failure points</button><span class="meta" id="stepn"></span>
+</div>
+</div>
+
+<h2 id="patterns">3. The two failure patterns</h2>
+<p>The customer split the six events by the errors they saw. The difference is the key to the case.</p>
+<div class="legend"><span><i style="background:var(--warn)"></i>Timeout (no answer)</span><span><i style="background:var(--bad)"></i>Fast SERVFAIL ("server misbehaving")</span></div>
+<div class="card">
+<p><span class="tag a">Pattern A</span> 2 events. 9–12 timeouts within ~5 ms. No SERVFAIL.</p>
+<div class="tl" aria-label="Pattern A: burst of timeouts lasting 5 ms"><span class="to" style="left:2%;width:1.2%"></span></div>
+<div class="tlax"><span>0 s</span><span>1 s</span><span>2 s</span><span>3 s</span><span>4 s</span></div>
+<p><span class="tag b">Pattern B</span> 4 events. A few timeouts, then 2–4 s of fast SERVFAIL.</p>
+<div class="tl" aria-label="Pattern B: timeouts followed by 2 to 4 seconds of SERVFAIL"><span class="to" style="left:2%;width:3%"></span><span class="sf" style="left:5.4%;width:50%"></span></div>
+<div class="tlax"><span>0 s</span><span>1 s</span><span>2 s</span><span>3 s</span><span>4 s</span></div>
+</div>
+<div class="callout info"><strong>Open clue.</strong> Three pattern-B windows last almost exactly 2.000 s (for example, from x.275 to x+2.274). Random load does not produce exact durations. A timer does: a failure cache (RFC 9520 requires resolvers to cache resolution failures for at least 1 s) or a backoff / negative cache in the client's DNS library. The timeout message is not from Go's standard library, so the client uses its own DNS client. Ask whether it caches errors and for how long.</div>
+
+<h2 id="hyp">4. Hypotheses and how to test them</h2>
+<table>
+<thead><tr><th>Hypothesis</th><th>Explains</th><th>Evidence that confirms it</th></tr></thead>
+<tbody>
+<tr><td><strong>H1.</strong> The host exceeds 1,024 pps to the Resolver and the ENI drops packets silently.</td><td><span class="tag a">A</span> short timeouts</td><td><code>linklocal_allowance_exceeded</code> &gt; 0 and increasing. In query logs, the per-second rate for that IP close to 1,024 just before the window, and gaps inside it (dropped packets never reach the Resolver or the log).</td></tr>
+<tr><td><strong>H2.</strong> DNS Firewall does not finish the evaluation in time and, with fail-open disabled, the Resolver returns SERVFAIL.</td><td><span class="tag b">B</span> fast SERVFAIL</td><td>Query logs with <code>rcode = SERVFAIL</code> for that IP in the window. Provider-side review of firewall evaluation at those times.</td></tr>
+<tr><td><strong>H3.</strong> The public CNAME lookup (TTL 30 s) fails and the failure is cached for a few seconds.</td><td><span class="tag b">B</span> timeouts, then SERVFAIL</td><td>Query logs: SERVFAIL only for the public name, not for the private name. Provider-side review of authoritative responses at those times.</td></tr>
+</tbody></table>
+<div class="callout">⚠️ <strong>What rules out a global fault.</strong> Each event hits only one host. An authoritative zone outage would hit every host whose cache expires at that moment. The per-host scope points to something local to that ENI (H1) or to that host's path to the Resolver.</div>
+<p><strong>A data point that favours H1 for pattern A.</strong> ~1,200 failed requests in ~2 s is ~600 requests per second per host. If the proxy resolved the name for every request, A + AAAA would be ~1,200 queries per second: over the limit. If the proxy caches, the rate is far lower. The simulator shows the difference.</p>
+
+<h2 id="sim">5. Simulator: does the host reach 1,024 pps?</h2>
+<div class="card sim">
+<label>Tasks per host (bridge: all share the ENI) — <span class="val" id="vT"></span></label>
+<input type="range" id="T" min="1" max="60" value="20">
+<label>Outbound requests per second per task — <span class="val" id="vR"></span></label>
+<input type="range" id="R" min="1" max="100" value="30">
+<label>Record types per lookup — <span class="val" id="vQ"></span></label>
+<input type="range" id="Q" min="1" max="2" value="2">
+<label>Distinct names each task resolves — <span class="val" id="vH"></span></label>
+<input type="range" id="H" min="1" max="20" value="3">
+<label><input type="checkbox" id="C"> The proxy caches answers for their TTL (TTL 30 s)</label>
+<label><input type="checkbox" id="L"> Local DNS cache on the host (unbound / dnsmasq)</label>
+<div class="meter" aria-hidden="true"><div class="fill" id="fill"></div><div class="lim" id="lim"></div></div>
+<p><span class="big" id="pps"></span> packets/s to the Resolver · limit 1,024 · <span class="status" id="st"></span></p>
+<p class="meta" id="simtxt"></p>
+</div>
+
+<h2 id="answers">6. Answer to each question</h2>
+<h3>Q1. What happened at those times, and why?</h3>
+<p>Still open. The two patterns can have different causes, so answer them separately. Pattern A fits drops by the packet limit. Pattern B fits SERVFAIL from the Resolver: fail-closed firewall (H2) or a cached upstream failure (H3). The customer's query logs separate the hypotheses, but the bucket belongs to another team and returns AccessDenied.</p>
+<h3>Q2. Do the hosts exceed the 1,024 pps per-ENI limit?</h3>
+<p>Probable for pattern A, not proven. With bridge networking, all tasks and sidecars add their DNS traffic on one ENI. The <code>linklocal_allowance_exceeded</code> counter (<code>ethtool -S eth0</code>) confirms it. The counter is cumulative since boot: take two readings and compare.</p>
+<h3>Q3. Did upstream resolution fail?</h3>
+<p>Still open. The only step that leaves AWS is the public CNAME with a 30 s TTL. The second step (private zone → alias to the endpoint) resolves inside the VPC. If query logs show SERVFAIL only for the public name, H3 gains weight.</p>
+<h3>Q4. Mitigations</h3>
+<ol>
+<li><strong>Host DNS cache with serve-stale.</strong> It cuts packets on the ENI, firewall evaluations and public lookups. It also covers short failures with the last good answer. It is the only mitigation that acts on all three hypotheses.</li>
+<li><strong>Use the private name</strong> (<code>prod.api.region.example.com</code>). It removes the public step. The TLS certificate and authentication must accept it.</li>
+<li><strong>Raise the public CNAME TTL to 3,600 s.</strong> It cuts public lookups, not firewall evaluations. A weight change then takes up to 1 h to reach clients.</li>
+<li><strong>Review fail-open with the rule group owner.</strong> It removes SERVFAIL from incomplete evaluations, but redirected domains then resolve without redirection during the failure.</li>
+</ol>
+<h3>Q5. Is there a per-ENI metric?</h3>
+<p>Not by default. Publish <code>linklocal_allowance_exceeded</code> and <code>pps_allowance_exceeded</code> with the CloudWatch agent <code>ethtool</code> plugin and alarm on the increase. For SERVFAIL by source IP, use query logs (ideally with a copy in CloudWatch Logs). There is no public metric for DNS Firewall evaluation latency or errors; DNS Firewall metrics count queries, not latency.</p>
+<h3>Q6. Does DNS Firewall evaluate cached answers too?</h3>
+<p>Yes. DNS Firewall evaluates every query that reaches the Resolver, whether the answer comes from cache or from a fresh lookup. With <code>INSPECT_REDIRECTION_DOMAIN</code> it also evaluates each name in the CNAME chain. So a longer TTL does not reduce exposure to fail-closed behaviour. Only fewer queries reaching the Resolver does (host or proxy cache).</p>
+<div class="callout info"><strong>Where fail-open lives.</strong> Fail-open is not set on the rule group association. It is a VPC setting: <code>aws route53resolver update-firewall-config --resource-id &lt;vpc-id&gt; --firewall-fail-open ENABLED</code>.</div>
+
+<h2 id="errors">7. Common mistakes</h2>
+<ul>
+<li>Expecting a longer TTL to reduce firewall evaluations. It does not: the firewall also evaluates cached answers.</li>
+<li>Binding the local cache to <code>127.0.0.1</code> with tasks in bridge mode. The container's <code>localhost</code> is not the host. Listen on the bridge IP (for example <code>172.17.0.1</code>) and set <code>dnsServers</code> in the task definition.</li>
+<li>Reading <code>linklocal_allowance_exceeded</code> as a rate. It is a cumulative counter. Compare two readings.</li>
+<li>Looking for queries dropped by the limit in query logs. They are not there: they never reached the Resolver. Look at the rate in the seconds before, and at the gaps.</li>
+<li>Treating all six events as one problem. Patterns A and B need different evidence.</li>
+<li>Enabling fail-open without the rule group owner. It changes the security behaviour for every redirected domain.</li>
+</ul>
+
+<h2 id="cli">8. How to replicate it (CLI-first)</h2>
+<p>Lab account only. It reproduces pattern A (drops at 1,024 pps), shows the fail-open setting and applies the fix with a local cache. Prerequisites: a lab VPC with a private subnet and one Amazon Linux 2023 instance managed by SSM.</p>
+<div class="callout">⚠️ Pattern B (a firewall evaluation timeout) cannot be triggered from the CLI. AWS exposes no control to delay an evaluation. The lab only shows the setting that decides the outcome.</div>
+<div id="cards"></div>
+
+<p class="meta" style="margin-top:40px">Public sources: Route 53 Resolver DNS Firewall documentation (FirewallFailOpen, redirection action), EC2 ENA network performance metrics (linklocal_allowance_exceeded), CloudWatch agent ethtool plugin, RFC 9520.</p>
+</main>
+<script>
+/* ---------- flow stepper ---------- */
+const steps=[
+ {n:[1],e:[],t:"<b>1. The task asks for the name.</b> Each task proxy queries <code>api.region.example.com</code> (A and, with IPv6 enabled, AAAA). If the proxy does not cache, it queries on every outbound request."},
+ {n:[1,2],e:[1],t:"<b>2. The packet leaves through the instance ENI.</b> With bridge networking, all tasks share this ENI. The ENI allows 1,024 packets per second to link-local services (DNS, metadata, NTP). The excess is dropped silently."},
+ {n:[2,3],e:[2],t:"<b>3. It reaches the VPC Resolver.</b> The Resolver looks for the answer in its cache. Cache hit or miss, the query goes through DNS Firewall."},
+ {n:[3,4],e:[3],t:"<b>4. DNS Firewall evaluates the query.</b> With <code>INSPECT_REDIRECTION_DOMAIN</code>, it evaluates each name in the CNAME chain. With fail-open disabled, if the evaluation does not finish in time, the Resolver returns SERVFAIL."},
+ {n:[4,5],e:[4],t:"<b>5. Step one: public CNAME.</b> <code>api.region.example.com</code> is a weighted CNAME in a public zone with a 30 s TTL. It is the only step that goes to the internet, and it repeats every 30 s."},
+ {n:[5,6],e:[5],t:"<b>6. Step two: private zone.</b> The CNAME points to <code>prod.api.region.example.com</code>. A private zone associated with the VPC answers it, with an alias to the endpoint. This step stays inside AWS."},
+ {n:[6,7],e:[6],t:"<b>7. Answer: the endpoint private IPs.</b> The endpoint is healthy in all 3 AZs. The errors happen before any connection opens, so the endpoint is not involved."}
+];
+const fails={2:"H1",4:"H2",5:"H3"};
+let si=0,showF=false;
+function draw(){
+ const s=steps[si];
+ document.querySelectorAll('#flow .node').forEach(g=>{const n=+g.dataset.n;g.classList.toggle('on',s.n.includes(n));g.classList.toggle('fail',showF&&fails[n]!==undefined)});
+ document.querySelectorAll('#flow .edge').forEach(p=>p.classList.toggle('on',s.e.includes(+p.dataset.e)));
+ let t=s.t; if(showF){t+="<br><span class='meta'>Failure points: ENI (H1, pattern A), DNS Firewall (H2, pattern B), public CNAME (H3, pattern B).</span>"}
+ document.getElementById('flowtxt').innerHTML=t;
+ document.getElementById('stepn').textContent=(si+1)+" / "+steps.length;
+ document.getElementById('prev').disabled=si===0;document.getElementById('next').disabled=si===steps.length-1;
+}
+document.getElementById('prev').onclick=()=>{si=Math.max(0,si-1);draw()};
+document.getElementById('next').onclick=()=>{si=Math.min(steps.length-1,si+1);draw()};
+document.getElementById('fails').onclick=()=>{showF=!showF;draw()};
+draw();
+
+/* ---------- simulator ---------- */
+const $=id=>document.getElementById(id);
+function sim(){
+ const T=+$('T').value,R=+$('R').value,Q=+$('Q').value,H=+$('H').value,C=$('C').checked,L=$('L').checked;
+ $('vT').textContent=T;$('vR').textContent=R;$('vQ').textContent=Q===2?"2 (A + AAAA)":"1 (A only)";$('vH').textContent=H;
+ let pps, txt;
+ if(L){pps=Math.ceil(H*Q/30*1.0);txt="The host cache answers all tasks. Only ~1 query per name and type leaves per TTL. The firewall also evaluates far fewer queries.";}
+ else if(C){pps=Math.ceil(T*H*Q/30);txt="Each proxy caches on its own: each task repeats the query once per TTL and per name.";}
+ else{pps=T*R*Q;txt="Without a cache, every outbound request triggers a full lookup. The DNS rate grows with application traffic.";}
+ const max=2048,w=Math.min(100,pps/max*100);
+ $('fill').style.width=w+"%";$('lim').style.left=(1024/max*100)+"%";
+ let st,col;
+ if(pps>1024){st="⛔ Over the limit: the ENI drops packets";col="var(--bad)"}
+ else if(pps>717){st="⚠️ Close to the limit (>70%)";col="var(--warn)"}
+ else{st="✅ Within the limit";col="var(--ok)"}
+ $('fill').style.background=col;$('st').textContent=st;$('pps').textContent=pps.toLocaleString('en-US');
+ $('simtxt').textContent=txt+" Simplified model: it excludes retries (which raise the rate exactly when drops start) and sub-second bursts.";
+}
+['T','R','Q','H','C','L'].forEach(id=>$(id).addEventListener('input',sim));sim();
+
+/* ---------- CLI cards ---------- */
+const cards=[
+{p:"Set up",t:"0. Lab variables",g:"Set the values once. Use a lab account only.",c:`export AWS_REGION=eu-west-1
+export VPC_ID=<vpc-id>
+export INSTANCE_ID=<instance-id>
+export ACCOUNT_ID=111122223333`,x:"No output."},
+{p:"Set up",t:"1. Turn on query logs to CloudWatch Logs",g:"Records every query that reaches the Resolver, with rcode and source IP.",c:`aws logs create-log-group --log-group-name /lab/net030/resolver
+QLC_ID=$(aws route53resolver create-resolver-query-log-config --name net030 \\
+  --destination-arn arn:aws:logs:$AWS_REGION:$ACCOUNT_ID:log-group:/lab/net030/resolver \\
+  --creator-request-id net030-qlc-$(date +%s) --query ResolverQueryLogConfig.Id --output text)
+aws route53resolver associate-resolver-query-log-config \\
+  --resolver-query-log-config-id $QLC_ID --resource-id $VPC_ID \\
+  --query ResolverQueryLogConfigAssociation.Status --output text`,x:"Expected output: <code>CREATING</code>, then <code>ACTIVE</code> after a few seconds."},
+{p:"Set up",t:"2. Create the CNAME chain with a 30 s TTL",g:"Reproduces the name → CNAME → private record pattern.",c:`HZ_ID=$(aws route53 create-hosted-zone --name lab.example.com \\
+  --vpc VPCRegion=$AWS_REGION,VPCId=$VPC_ID --caller-reference net030-$(date +%s) \\
+  --query HostedZone.Id --output text)
+cat > /tmp/net030-rr.json <<'EOF'
+{"Changes":[
+ {"Action":"UPSERT","ResourceRecordSet":{"Name":"api.lab.example.com","Type":"CNAME","TTL":30,
+   "ResourceRecords":[{"Value":"prod.lab.example.com"}]}},
+ {"Action":"UPSERT","ResourceRecordSet":{"Name":"prod.lab.example.com","Type":"A","TTL":60,
+   "ResourceRecords":[{"Value":"10.0.1.50"}]}}]}
+EOF
+aws route53 change-resource-record-sets --hosted-zone-id $HZ_ID \\
+  --change-batch file:///tmp/net030-rr.json --query ChangeInfo.Status --output text`,x:"Expected output: <code>PENDING</code>, then <code>INSYNC</code>."},
+{p:"Set up",t:"3. Associate DNS Firewall with fail-open disabled",g:"Creates a rule group that inspects each name in the chain.",c:`FDL_ID=$(aws route53resolver create-firewall-domain-list --name net030 \\
+  --creator-request-id net030-fdl-$(date +%s) --query FirewallDomainList.Id --output text)
+aws route53resolver update-firewall-domains --firewall-domain-list-id $FDL_ID \\
+  --operation ADD --domains "redirect.lab.example.com"
+FRG_ID=$(aws route53resolver create-firewall-rule-group --name net030 \\
+  --creator-request-id net030-frg-$(date +%s) --query FirewallRuleGroup.Id --output text)
+aws route53resolver create-firewall-rule --firewall-rule-group-id $FRG_ID \\
+  --firewall-domain-list-id $FDL_ID --priority 100 --action ALERT --name alert-lab \\
+  --firewall-domain-redirection-action INSPECT_REDIRECTION_DOMAIN \\
+  --creator-request-id net030-fr-$(date +%s)
+aws route53resolver associate-firewall-rule-group --firewall-rule-group-id $FRG_ID \\
+  --vpc-id $VPC_ID --priority 101 --name net030 --creator-request-id net030-assoc-$(date +%s)
+aws route53resolver get-firewall-config --resource-id $VPC_ID \\
+  --query FirewallConfig.FirewallFailOpen --output text`,x:"Expected output of the last command: <code>DISABLED</code>. This is the customer setting."},
+{p:"Set up",t:"4. Take a baseline on the instance",g:"Confirms the name resolves and records the counter.",c:`aws ssm start-session --target $INSTANCE_ID
+# Inside the instance:
+sudo dnf install -y ethtool bind-utils >/dev/null
+ethtool -S eth0 | grep allowance_exceeded
+dig +short api.lab.example.com`,x:"Expected output: <code>linklocal_allowance_exceeded: 0</code> (or a value you record) and <code>prod.lab.example.com.</code> + <code>10.0.1.50</code>."},
+{p:"Break",t:"5. Trigger symptom A: 3,000 queries/s for 5 s",g:"Simulates many uncached tasks sharing the ENI.",c:`cat > /tmp/flood.py <<'EOF'
+import socket, struct, time, random, sys
+target = sys.argv[1] if len(sys.argv) > 1 else "169.254.169.253"
+name = "api.lab.example.com"
+q = b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\\x00" + struct.pack(">HH", 1, 1)
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.setblocking(False)
+sent = recv = 0; rate = 3000; end = time.time() + 5
+def drain():
+    global recv
+    while True:
+        try: s.recv(512); recv += 1
+        except BlockingIOError: return
+while time.time() < end:
+    t = time.time()
+    for _ in range(rate // 100):
+        s.sendto(struct.pack(">HHHHHH", random.randint(0, 65535), 0x0100, 1, 0, 0, 0) + q, (target, 53)); sent += 1
+    drain(); time.sleep(max(0, 0.01 - (time.time() - t)))
+time.sleep(1); drain()
+print(f"sent={sent} received={recv} lost={sent-recv}")
+EOF
+python3 /tmp/flood.py`,x:"Expected output: <code>lost</code> above 0 (in the thousands). The host cannot send more than 1,024 packets/s to the Resolver."},
+{p:"Verify",t:"6. Confirm the drops in the counter and the logs 📸",g:"The counter grows and the logs show fewer queries than were sent.",c:`# On the instance:
+ethtool -S eth0 | grep linklocal_allowance_exceeded
+# In your terminal (Logs Insights, last 10 min):
+QID=$(aws logs start-query --log-group-name /lab/net030/resolver \\
+  --start-time $(( $(date +%s) - 600 )) --end-time $(date +%s) \\
+  --query-string 'filter query_name like /api.lab.example.com/ | stats count(*) as q by bin(1s) | sort q desc | limit 5' \\
+  --query queryId --output text)
+sleep 15; aws logs get-query-results --query-id $QID --query 'results[]' --output table`,x:"Expected output: the counter is higher than in step 4. The per-second maximum in the logs stays near 1,000, not 3,000.<br>📸 Capture: CloudWatch → Logs Insights with the result. <code>screencapture -iW lab/evidence/06-linklocal-drops.png</code>"},
+{p:"Verify",t:"7. Check the setting that decides pattern B",g:"Shows the fail-open value. The rule group owner decides any change.",c:`aws route53resolver get-firewall-config --resource-id $VPC_ID --output table
+# Lab only: enable fail-open and read it again
+aws route53resolver update-firewall-config --resource-id $VPC_ID --firewall-fail-open ENABLED \\
+  --query FirewallConfig.FirewallFailOpen --output text`,x:"Expected output: <code>DISABLED</code>, then <code>ENABLED</code>. There is no way to force an evaluation timeout to test the effect."},
+{p:"Fix",t:"8. Install a local cache with serve-stale",g:"One cache per host answers all tasks.",c:`# On the instance:
+sudo dnf install -y unbound
+sudo tee /etc/unbound/conf.d/net030.conf >/dev/null <<'EOF'
+server:
+  interface: 127.0.0.1
+  access-control: 127.0.0.0/8 allow
+  serve-expired: yes
+  serve-expired-ttl: 3600
+  prefetch: yes
+forward-zone:
+  name: "."
+  forward-addr: 169.254.169.253
+EOF
+sudo systemctl enable --now unbound
+dig +short @127.0.0.1 api.lab.example.com`,x:"Expected output: the same two lines as step 4. If your image does not load <code>conf.d</code>, add the block to <code>/etc/unbound/unbound.conf</code>. In ECS bridge mode, also listen on the bridge IP and set <code>dnsServers</code> in the task."},
+{p:"Verify",t:"9. Repeat the load against the cache 📸",g:"The counter stops growing because the queries no longer leave the instance.",c:`ethtool -S eth0 | grep linklocal_allowance_exceeded   # record the value
+python3 /tmp/flood.py 127.0.0.1
+ethtool -S eth0 | grep linklocal_allowance_exceeded   # compare`,x:"Expected output: <code>lost</code> near 0 and the same counter before and after.<br>📸 Capture the terminal with both readings. <code>screencapture -iW lab/evidence/09-cache-fix.png</code>"},
+{p:"Teardown",t:"10. Tear down the lab in reverse order",g:"⚠️ Run this only in the lab account, after you confirm the IDs.",c:`# On the instance: sudo systemctl disable --now unbound; sudo dnf remove -y unbound
+aws route53resolver update-firewall-config --resource-id $VPC_ID --firewall-fail-open DISABLED
+ASSOC_ID=$(aws route53resolver list-firewall-rule-group-associations --vpc-id $VPC_ID \\
+  --query "FirewallRuleGroupAssociations[?Name=='net030'].Id" --output text)
+aws route53resolver disassociate-firewall-rule-group --firewall-rule-group-association-id $ASSOC_ID
+# Wait until the association is gone, then continue:
+aws route53resolver delete-firewall-rule --firewall-rule-group-id $FRG_ID --firewall-domain-list-id $FDL_ID
+aws route53resolver delete-firewall-rule-group --firewall-rule-group-id $FRG_ID
+aws route53resolver delete-firewall-domain-list --firewall-domain-list-id $FDL_ID
+aws route53resolver disassociate-resolver-query-log-config --resolver-query-log-config-id $QLC_ID --resource-id $VPC_ID
+aws route53resolver delete-resolver-query-log-config --resolver-query-log-config-id $QLC_ID
+sed -i.bak 's/UPSERT/DELETE/g' /tmp/net030-rr.json
+aws route53 change-resource-record-sets --hosted-zone-id $HZ_ID --change-batch file:///tmp/net030-rr.json
+aws route53 delete-hosted-zone --id $HZ_ID
+aws logs delete-log-group --log-group-name /lab/net030/resolver`,x:"Expected output: no command returns an error. <code>list-firewall-rule-groups</code> and <code>list-hosted-zones-by-vpc</code> show no <code>net030</code> resources."},
+{p:"Monitor",t:"Extra: permanent metric with the CloudWatch agent",g:"Publishes the ENA counters so you can alarm on the increase.",c:`{
+  "metrics": {
+    "metrics_collected": {
+      "ethtool": {
+        "interface_include": ["eth0"],
+        "metrics_include": ["linklocal_allowance_exceeded", "pps_allowance_exceeded"]
+      }
+    }
+  }
+}`,x:"Block for the agent configuration JSON. Suggested alarm: <code>RATE</code> or <code>DIFF</code> of the counter &gt; 0."}
+];
+const box=document.getElementById('cards');
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+cards.forEach((k,i)=>{
+ const d=document.createElement('div');d.className='cli';
+ d.innerHTML=`<div class="phase">${k.p}</div><h4>${k.t}</h4><p class="goal">${k.g}</p><div class="pre-wrap"><button class="copy" data-i="${i}">Copy</button><pre><code>${esc(k.c)}</code></pre></div><p class="exp">${k.x}</p>`;
+ box.appendChild(d);
+});
+box.addEventListener('click',e=>{
+ const b=e.target.closest('.copy');if(!b)return;
+ navigator.clipboard.writeText(cards[+b.dataset.i].c).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)});
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NET-033 — Agentic attack tool vs a login: why static fingerprints are not enough</title>
+<style>
+.viz-root{color-scheme:light;--surface-1:#fcfcfb;--surface-2:#f1f0ec;--text-primary:#0b0b0b;--text-secondary:#52514e;--muted:#8a8984;--grid:#e4e3de;--series-1:#2a78d6;--good:#008300;--bad:#c42b2b;--warn:#b26b00;--code:#f1f0ec}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#1a1a19;--surface-2:#242422;--text-primary:#f0efec;--text-secondary:#c3c2b7;--muted:#8f8e86;--grid:#33332f;--series-1:#3987e5;--good:#0ca30c;--bad:#e66767;--warn:#e0a030;--code:#242422}}
+*{box-sizing:border-box}body{margin:0}
+.viz-root{background:var(--surface-1);color:var(--text-primary);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:1.65rem;line-height:1.25;margin:0 0 8px}h2{font-size:1.25rem;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--grid)}h3{font-size:1.05rem;margin:22px 0 6px}
+.lead{color:var(--text-secondary);font-size:1.05rem}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;word-break:break-word}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:.82rem;line-height:1.45;margin:0;white-space:pre}
+.card{background:var(--surface-2);border-radius:10px;padding:14px 16px;margin:12px 0}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;margin-right:6px}
+.ok{color:var(--good)}.ko{color:var(--bad)}.wn{color:var(--warn)}
+nav{font-size:.9rem;color:var(--text-secondary)}nav a{color:inherit;margin-right:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin:8px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}th{color:var(--text-secondary);font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums}
+#tip{position:fixed;pointer-events:none;background:var(--text-primary);color:var(--surface-1);font-size:.8rem;padding:6px 8px;border-radius:6px;opacity:0;transition:opacity .12s;z-index:9}
+.seg{display:inline-flex;border:1px solid var(--grid);border-radius:8px;overflow:hidden}.seg button{background:none;border:0;padding:6px 14px;font:inherit;font-size:.88rem;color:var(--text-secondary);cursor:pointer}.seg button[aria-pressed="true"]{background:var(--text-primary);color:var(--surface-1)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}.stat{background:var(--surface-2);border-radius:10px;padding:10px 12px}.stat b{display:block;font-size:1.4rem;font-variant-numeric:tabular-nums}.stat small{color:var(--text-secondary)}
+svg text{fill:var(--text-secondary);font-size:11px}
+.chk{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}.chk label{font-size:.88rem;cursor:pointer}
+.mx td.c{text-align:center;font-weight:600}
+.step{border-left:3px solid var(--series-1);padding-left:12px}
+.copy{float:right;font-size:.75rem;background:none;border:1px solid var(--grid);border-radius:6px;color:var(--text-secondary);padding:2px 8px;cursor:pointer;margin:-2px 0 6px 8px}
+.exp{font-size:.85rem;color:var(--text-secondary);margin:6px 0 0}
+details summary{cursor:pointer;color:var(--text-secondary);font-size:.9rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:560px){.stats{grid-template-columns:1fr}}
+</style></head>
+<body class="viz-root"><main>
+<h1>NET-033 — Agentic attack tool vs a login: why static fingerprints are not enough</h1>
+<p class="lead">The team blocks the tool by User-Agent and by TLS fingerprint (JA3/JA4). The tool changes those signatures. The controls that do stop it (rate limits, Bot Control signals) are in Count mode.</p>
+<nav><a href="#pide">Request</a><a href="#ocurre">What happens</a><a href="#why">Why</a><a href="#validar">What to check</a><a href="#fix">Recommendation</a><a href="#cli">Reproduce</a><a href="#errores">Mistakes</a></nav>
+
+<h2 id="pide">1. What the customer asks</h2>
+<div class="card">
+<p><span class="tag wn">Highest severity</span><span class="tag">AWS WAF · CloudFront</span></p>
+<p>Attackers use an AI-agent-driven automation tool against the application. The team already uses AWS WAF. They ask which other AWS offering helps against it.</p>
+</div>
+<p>The question has two parts. First: what is missing in the current web ACL? Second: which AWS capabilities cover this type of attacker?</p>
+
+<h2 id="ocurre">2. What happens</h2>
+<p>The account has one CLOUDFRONT-scope web ACL with default action <code>Allow</code>. These are the relevant rules:</p>
+<table>
+<tr><th>Priority</th><th>Rule</th><th>Action</th><th>Blocks 24 h</th></tr>
+<tr><td>4</td><td><code>block_tool_ja3</code> (exact JA3)</td><td>Block</td><td class="n">877</td></tr>
+<tr><td>5–6</td><td><code>block_tool_ja4</code>, <code>_v2</code> (exact JA4)</td><td>Block</td><td class="n">1</td></tr>
+<tr><td>10</td><td>Bot Control, <b>COMMON</b> level. <code>CategoryHttpLibrary</code> and <code>SignalNonBrowserUserAgent</code> in <b>Count</b></td><td>mixed</td><td class="n">—</td></tr>
+<tr><td>15</td><td>Anonymous IP list. <code>HostingProviderIPList</code> in <b>Count</b></td><td>mixed</td><td class="n">—</td></tr>
+<tr><td>20</td><td><code>block_user_agent_tool</code> (UA starts with…)</td><td>Block</td><td class="n">0</td></tr>
+<tr><td>30–90</td><td>KnownBadInputs, Linux, PHP, SQLi, IP reputation, Common, one Marketplace rule group</td><td>Block</td><td class="n">—</td></tr>
+<tr><td>100</td><td><code>rate_limit_global</code> (1000 / 5 min / IP)</td><td class="wn">Count</td><td class="n">0</td></tr>
+<tr><td>101–102</td><td><code>rate_limit_login</code>, <code>rate_limit_sign_in</code> (25 / 5 min / IP)</td><td class="wn">Count</td><td class="n">0</td></tr>
+</table>
+<p>The chart shows the login requests over the limit of 25 per IP per 5 minutes. Change the action to see the effect.</p>
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+<strong style="font-size:.95rem">Login requests over the rate limit, per hour (UTC)</strong>
+<div class="seg" role="group" aria-label="Rule action"><button id="bCount" aria-pressed="true">Count (current)</button><button id="bBlock" aria-pressed="false">Block</button></div>
+</div>
+<svg id="chart" viewBox="0 0 720 240" width="100%" role="img" aria-label="Login requests per hour over the limit"></svg>
+<div class="stats">
+<div class="stat"><small>Over the limit (24 h)</small><b id="sOver"></b></div>
+<div class="stat"><small>Blocked</small><b id="sBlk"></b></div>
+<div class="stat"><small>Peak per hour</small><b id="sPeak"></b></div>
+</div>
+<details><summary>Show as table</summary><table id="tbl"><tr><th>Hour UTC</th><th>Over the limit</th><th>Total allowed (web ACL)</th></tr></table></details>
+<p>How to read it: the peak is 15:00–17:00 UTC, a few hours before the case was opened. Total allowed traffic rises at the same time, from about 15–20 thousand to 179 thousand requests per hour. In the same hours the JA3 rule starts to block. That suggests the team created it during the attack.</p>
+
+<h2 id="why">3. Why it happens</h2>
+<p>A static signature (User-Agent, JA3, JA4) identifies <i>one</i> configuration of the HTTP client. An agentic tool changes that configuration on each run, or when it detects a block. That is why <code>block_user_agent_tool</code> has 0 blocks: the tool no longer sends that User-Agent.</p>
+<p>The useful controls measure <b>behaviour</b> (volume per IP, login failures) or <b>client proof</b> (Challenge token, browser signals). The tool cannot change those signals as easily. Today those controls are in Count, or do not exist.</p>
+<h3>Simulator: which layer stops which attacker</h3>
+<p>Turn the defenses on or off. The matrix shows which attacker profile is stopped.</p>
+<div class="chk" id="defs"></div>
+<table class="mx" id="mx"></table>
+<p class="exp">✔ stops · ◐ stops part of it · ✘ does not stop. Indicative values: they depend on the limit, the rule group version and how much the attacker adapts.</p>
+
+<h2 id="validar">4. What to check</h2>
+<ol>
+<li>Confirm the web ACL actions and overrides:
+<pre>aws wafv2 get-web-acl --scope CLOUDFRONT --region us-east-1 \
+  --name &lt;web-acl&gt; --id &lt;web-acl-id&gt; \
+  --query 'WebACL.Rules[].{p:Priority,n:Name,a:keys(Action||`{}`)[0],ov:Statement.ManagedRuleGroupStatement.RuleActionOverrides[].Name}' --output table</pre></li>
+<li>Measure how much each Count rule counts:
+<pre>aws cloudwatch get-metric-statistics --region us-east-1 --namespace AWS/WAFV2 \
+  --metric-name CountedRequests --statistics Sum --period 3600 \
+  --dimensions Name=WebACL,Value=&lt;web-acl&gt; Name=Rule,Value=rate_limit_login-ACLRateBasedStatement \
+  --start-time $(date -u -v-24H +%FT%TZ) --end-time $(date -u +%FT%TZ) --output table</pre></li>
+<li>Check whether WAF logging exists. Without logs you cannot see JA4, IPs or labels:
+<pre>aws wafv2 get-logging-configuration --region us-east-1 --resource-arn &lt;web-acl-arn&gt;</pre></li>
+<li>Look at samples of what the login rule counts (IP, country, URI):
+<pre>aws wafv2 get-sampled-requests --region us-east-1 --scope CLOUDFRONT \
+  --web-acl-arn &lt;web-acl-arn&gt; --rule-metric-name rate_limit_login-ACLRateBasedStatement \
+  --time-window StartTime=$(date -u -v-3H +%s),EndTime=$(date -u +%s) --max-items 100 \
+  --query 'SampledRequests[].[Request.ClientIP,Request.Country,Request.URI]' --output table</pre></li>
+<li>With logs, group the login traffic by JA4 and IP (CloudWatch Logs Insights):
+<pre>filter httpRequest.uri like /login/
+| stats count(*) as reqs, count_distinct(httpRequest.clientIp) as ips by ja4Fingerprint
+| sort reqs desc | limit 20</pre></li>
+</ol>
+
+<h2 id="fix">5. Recommendation (in order)</h2>
+<ol>
+<li><b>Move the login rate limits to Block.</b> <code>rate_limit_login</code> and <code>rate_limit_sign_in</code> already have Count data. It is the change with immediate effect. First check corporate NAT or partner IPs that can exceed 25/5 min.</li>
+<li><b>Add Account Takeover Prevention (ATP)</b> with a scope-down to the login path. ATP inspects the username and password. It detects stolen credentials and failure volume per IP and per session. If attackers also create fake accounts, add <b>Account Creation Fraud Prevention (ACFP)</b>.</li>
+<li><b>Move Bot Control to TARGETED</b> and use <code>Challenge</code> on sensitive paths. TARGETED uses tokens and browser signals. Integrate the AWS WAF JavaScript SDK if the application allows it.</li>
+<li><b>Remove the Count overrides</b> on <code>CategoryHttpLibrary</code> and <code>SignalNonBrowserUserAgent</code>, at least on the login paths (scope-down or a second instance).</li>
+<li><b>Evaluate <code>HostingProviderIPList</code> in Block or Challenge</b> on the login paths. Automated tools often run from cloud provider IPs.</li>
+<li>Keep the JA3/JA4 rules, but as one more signal, not as the main defense.</li>
+<li>If the attack continues or becomes volumetric, <b>AWS Shield Advanced</b> adds the Shield Response Team and automatic layer 7 mitigation.</li>
+</ol>
+<div class="card"><b>⚠️ Before each change:</b> put the new rule in Count, review the samples, then move it to Block. It is a production web ACL.</div>
+
+<h2 id="cli">6. How to reproduce it (CLI-first)</h2>
+<p>The lab uses an ALB with a fixed response and a REGIONAL web ACL. The rules are the same as on CloudFront (ATP response inspection is CloudFront-only). ⚠️ Run everything only in a lab account.</p>
+<div id="steps"></div>
+
+<h2 id="errores">7. Common mistakes</h2>
+<ul>
+<li>Blocking an exact User-Agent or JA3/JA4 and calling it fixed. The attacker changes the signature in minutes.</li>
+<li>Leaving rate-based rules in Count "to observe" and never moving them to Block.</li>
+<li>Overriding the Bot Control HTTP-library rules to Count because they block your own integrations. Exempt those integrations with an Allow rule scoped by path or IP instead.</li>
+<li>Enabling ATP without a scope-down. It inspects, and charges for, every request it evaluates.</li>
+<li>Relying on TARGETED without tokens. Without Challenge or the SDK, many signals are not produced.</li>
+</ul>
+<p class="exp">Sources: AWS WAF documentation (Bot Control, ATP, ACFP, rate-based rules, JA3/JA4 fingerprints) and AWS Shield Advanced documentation.</p>
+</main>
+<div id="tip"></div>
+<script>
+const T0=1795633200,H=3600;
+const login={1795716000:16687,1795712400:21872,1795708800:31997,1795705200:37556,1795701600:32910,1795698000:8135,1795672800:10944,1795669200:9402,1795665600:9625,1795662000:10568,1795658400:8512,1795654800:8584,1795651200:7734,1795647600:13113,1795644000:17227,1795640400:17467,1795636800:17136,1795633200:15522};
+const allowed=[109159,102476,139332,106337,73849,116466,53240,61717,95694,55977,54712,71305,22216,21222,111330,17705,19336,13992,69298,164594,179321,163826,117933,91733];
+const rows=[];for(let i=0;i<24;i++){const t=T0+i*H;rows.push({t,h:new Date(t*1000).toISOString().slice(11,16),v:login[t]||0,a:allowed[i]})}
+const fmt=n=>n.toLocaleString('en-US');
+const tip=document.getElementById('tip');
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY-10)+'px'}
+function hideTip(){tip.style.opacity=0}
+let mode='count';
+function draw(){
+ const svg=document.getElementById('chart'),W=720,Hh=240,m={l:48,r:8,t:10,b:26},iw=W-m.l-m.r,ih=Hh-m.t-m.b;
+ const max=40000,bw=iw/24;let s='';
+ for(let g=0;g<=max;g+=10000){const y=m.t+ih-ih*g/max;s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${m.l-6}" y="${y+4}" text-anchor="end">${g/1000}k</text>`}
+ rows.forEach((r,i)=>{const h=ih*r.v/max,x=m.l+i*bw+1,y=m.t+ih-h,w=bw-2;
+  const fill=mode==='block'?'var(--bad)':'var(--series-1)';
+  if(r.v>0)s+=`<path d="M${x},${m.t+ih}V${y+4}Q${x},${y} ${x+4},${y}H${x+w-4}Q${x+w},${y} ${x+w},${y+4}V${m.t+ih}Z" fill="${fill}"/>`;
+  s+=`<rect class="hit" data-i="${i}" x="${m.l+i*bw}" y="${m.t}" width="${bw}" height="${ih}" fill="transparent"/>`;
+  if(i%3===0)s+=`<text x="${m.l+i*bw+bw/2}" y="${Hh-8}" text-anchor="middle">${r.h}</text>`});
+ s+=`<line x1="${m.l}" x2="${W-m.r}" y1="${m.t+ih}" y2="${m.t+ih}" stroke="var(--muted)"/>`;
+ svg.innerHTML=s;
+ svg.querySelectorAll('.hit').forEach(el=>{const r=rows[+el.dataset.i];
+  el.addEventListener('mousemove',e=>showTip(e,`<b>${r.h} UTC</b><br>Over the limit: ${fmt(r.v)}<br>${mode==='block'?'Blocked (est.)':'Blocked'}: ${mode==='block'?fmt(r.v):0}<br>Total allowed: ${fmt(r.a)}`));
+  el.addEventListener('mouseleave',hideTip)});
+ const tot=rows.reduce((a,r)=>a+r.v,0);
+ document.getElementById('sOver').textContent=fmt(tot);
+ const b=document.getElementById('sBlk');b.textContent=mode==='block'?'≈ '+fmt(tot):'0';b.className=mode==='block'?'ok':'ko';
+ document.getElementById('sPeak').textContent=fmt(Math.max(...rows.map(r=>r.v)));
+}
+const bCount=document.getElementById('bCount'),bBlock=document.getElementById('bBlock');
+bCount.onclick=()=>{mode='count';bCount.setAttribute('aria-pressed','true');bBlock.setAttribute('aria-pressed','false');draw()};
+bBlock.onclick=()=>{mode='block';bBlock.setAttribute('aria-pressed','true');bCount.setAttribute('aria-pressed','false');draw()};
+const tbl=document.getElementById('tbl');rows.forEach(r=>{tbl.insertAdjacentHTML('beforeend',`<tr><td>${r.h}</td><td class="n">${fmt(r.v)}</td><td class="n">${fmt(r.a)}</td></tr>`)});
+draw();
+
+// attacker x defense matrix: 2 = stops, 1 = partial, 0 = no
+const D=[
+ {id:'ua',n:'User-Agent rule',on:true},
+ {id:'ja',n:'Exact JA3/JA4 rules',on:true},
+ {id:'bc',n:'Bot Control COMMON without overrides',on:false},
+ {id:'hp',n:'HostingProviderIPList in Block',on:false},
+ {id:'rl',n:'Login rate limit in Block',on:false},
+ {id:'tg',n:'Bot Control TARGETED + Challenge',on:false},
+ {id:'atp',n:'ATP on the login',on:false}];
+const A=[
+ {n:'1. Tool with its default UA',d:{ua:2,ja:2,bc:2,hp:1,rl:2,tg:2,atp:2}},
+ {n:'2. Fake browser UA, same TLS library',d:{ua:0,ja:2,bc:1,hp:1,rl:2,tg:2,atp:2}},
+ {n:'3. Fake UA + randomized TLS, cloud IPs',d:{ua:0,ja:0,bc:1,hp:2,rl:2,tg:2,atp:2}},
+ {n:'4. Real browser, residential proxies, low rate per IP',d:{ua:0,ja:0,bc:0,hp:0,rl:0,tg:1,atp:1}}];
+const defs=document.getElementById('defs');
+D.forEach(x=>{defs.insertAdjacentHTML('beforeend',`<label><input type="checkbox" data-id="${x.id}" ${x.on?'checked':''}> ${x.n}</label>`)});
+function mx(){
+ const on=D.filter(x=>document.querySelector(`[data-id=${x.id}]`).checked);
+ let h='<tr><th>Attacker profile</th><th>Result</th><th>Layer that stops it</th></tr>';
+ A.forEach(a=>{const best=Math.max(0,...on.map(x=>a.d[x.id]));const who=on.filter(x=>a.d[x.id]===best&&best>0).map(x=>x.n).join(', ')||'—';
+  const sym=best===2?'<span class="ok">✔</span>':best===1?'<span class="wn">◐</span>':'<span class="ko">✘</span>';
+  h+=`<tr><td>${a.n}</td><td class="c">${sym}</td><td>${who}</td></tr>`});
+ document.getElementById('mx').innerHTML=h}
+defs.addEventListener('change',mx);mx();
+
+// CLI steps
+const S=[
+ ['Build','Create a lab ALB with a fixed 200 response.',
+`aws elbv2 create-load-balancer --name lab-waf-agent --type application \\
+  --subnets <subnet-a> <subnet-b> --security-groups <sg-http> \\
+  --query 'LoadBalancers[0].[LoadBalancerArn,DNSName]' --output text
+aws elbv2 create-listener --load-balancer-arn <alb-arn> --protocol HTTP --port 80 \\
+  --default-actions 'Type=fixed-response,FixedResponseConfig={StatusCode=200,ContentType=text/plain,MessageBody=ok}'`,
+ 'ALB ARN and DNS name. Listener created.'],
+ ['Build','Create the web ACL with the customer configuration: UA rule in Block, Bot Control COMMON with Count overrides, login rate limit in Count.',
+`cat > rules-count.json <<'EOF'
+[
+ {"Name":"block_user_agent_tool","Priority":1,"Action":{"Block":{}},
+  "Statement":{"ByteMatchStatement":{"SearchString":"labtool","PositionalConstraint":"STARTS_WITH",
+   "FieldToMatch":{"SingleHeader":{"Name":"user-agent"}},"TextTransformations":[{"Priority":0,"Type":"LOWERCASE"}]}},
+  "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"block_user_agent_tool"}},
+ {"Name":"BotControl","Priority":10,"OverrideAction":{"None":{}},
+  "Statement":{"ManagedRuleGroupStatement":{"VendorName":"AWS","Name":"AWSManagedRulesBotControlRuleSet",
+   "RuleActionOverrides":[{"Name":"CategoryHttpLibrary","ActionToUse":{"Count":{}}},{"Name":"SignalNonBrowserUserAgent","ActionToUse":{"Count":{}}}]}},
+  "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"BotControl"}},
+ {"Name":"rate_limit_login","Priority":101,"Action":{"Count":{}},
+  "Statement":{"RateBasedStatement":{"Limit":10,"EvaluationWindowSec":60,"AggregateKeyType":"IP",
+   "ScopeDownStatement":{"ByteMatchStatement":{"SearchString":"/login","PositionalConstraint":"STARTS_WITH",
+    "FieldToMatch":{"UriPath":{}},"TextTransformations":[{"Priority":0,"Type":"LOWERCASE"}]}}}},
+  "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"rate_limit_login"}}
+]
+EOF
+aws wafv2 create-web-acl --name lab-waf-agent --scope REGIONAL --region <region> \\
+  --default-action Allow={} --rules file://rules-count.json \\
+  --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=lab-waf-agent \\
+  --query 'Summary.ARN' --output text`,
+ 'Web ACL ARN.'],
+ ['Build','Associate the web ACL with the ALB and turn on logging.',
+`aws logs create-log-group --log-group-name aws-waf-logs-lab-agent --region <region>
+aws wafv2 associate-web-acl --web-acl-arn <webacl-arn> --resource-arn <alb-arn> --region <region>
+aws wafv2 put-logging-configuration --region <region> \\
+  --logging-configuration ResourceArn=<webacl-arn>,LogDestinationConfigs=<log-group-arn>`,
+ 'Returns <code>LoggingConfiguration</code>.'],
+ ['Break','Send the tool with its default UA. The UA rule blocks it. Then change the UA: it gets through.',
+`curl -s -o /dev/null -w '%{http_code}\\n' -A 'labtool/1.0' http://<alb-dns>/login
+curl -s -o /dev/null -w '%{http_code}\\n' -A 'Mozilla/5.0 (Macintosh)' http://<alb-dns>/login`,
+ 'First line <code>403</code>. Second line <code>200</code>: evasion by changing the signature.'],
+ ['Break','Simulate brute force against the login from one IP: 200 requests in 1 minute.',
+`for i in $(seq 1 200); do curl -s -o /dev/null -w '%{http_code}\\n' \\
+  -A 'Mozilla/5.0 (Macintosh)' -X POST -d 'user=a&pass=b' http://<alb-dns>/login; done | sort | uniq -c`,
+ '<b>Symptom:</b> <code>200 200</code>. No request blocked although the limit is exceeded. 📸 <code>screencapture -iW lab/evidence/01-symptom.png</code> of the rule <i>CountedRequests</i> metric in the WAF console.'],
+ ['Verify','Confirm that the login rule counts but does not block.',
+`aws wafv2 get-sampled-requests --region <region> --scope REGIONAL --web-acl-arn <webacl-arn> \\
+  --rule-metric-name rate_limit_login --max-items 20 \\
+  --time-window StartTime=$(date -u -v-15M +%s),EndTime=$(date -u +%s) \\
+  --query 'SampledRequests[].[Action,Request.URI]' --output table`,
+ 'Rows with <code>COUNT</code> and <code>/login</code>.'],
+ ['Fix','Rate limit in Block, Bot Control without overrides, ATP with a login scope-down.',
+`# in rules-count.json: rate_limit_login -> "Action":{"Block":{}}
+# BotControl -> remove RuleActionOverrides
+# add ATP:
+#  {"Name":"ATP","Priority":20,"OverrideAction":{"None":{}},
+#   "Statement":{"ManagedRuleGroupStatement":{"VendorName":"AWS","Name":"AWSManagedRulesATPRuleSet",
+#    "ManagedRuleGroupConfigs":[{"AWSManagedRulesATPRuleSet":{"LoginPath":"/login",
+#     "RequestInspection":{"PayloadType":"FORM_ENCODED",
+#      "UsernameField":{"Identifier":"user"},"PasswordField":{"Identifier":"pass"}}}}],
+#    "ScopeDownStatement":{...ByteMatch UriPath STARTS_WITH /login...}}}, "VisibilityConfig":{...}}
+LOCK=$(aws wafv2 get-web-acl --name lab-waf-agent --scope REGIONAL --region <region> --id <webacl-id> --query LockToken --output text)
+aws wafv2 update-web-acl --name lab-waf-agent --scope REGIONAL --region <region> --id <webacl-id> \\
+  --lock-token "$LOCK" --default-action Allow={} --rules file://rules-fix.json \\
+  --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=lab-waf-agent`,
+ 'Returns <code>NextLockToken</code>.'],
+ ['Verify','Repeat the brute force.',
+`for i in $(seq 1 200); do curl -s -o /dev/null -w '%{http_code}\\n' \\
+  -A 'Mozilla/5.0 (Macintosh)' -X POST -d 'user=a&pass=b' http://<alb-dns>/login; done | sort | uniq -c`,
+ '<code>403</code> appears once the limit is exceeded (the rate-based rule can take up to about a minute). 📸 <code>screencapture -iW lab/evidence/02-fix.png</code>.'],
+ ['Teardown','⚠️ Lab account only. Delete in reverse order.',
+`aws wafv2 delete-logging-configuration --resource-arn <webacl-arn> --region <region>
+aws wafv2 disassociate-web-acl --resource-arn <alb-arn> --region <region>
+LOCK=$(aws wafv2 get-web-acl --name lab-waf-agent --scope REGIONAL --region <region> --id <webacl-id> --query LockToken --output text)
+aws wafv2 delete-web-acl --name lab-waf-agent --scope REGIONAL --region <region> --id <webacl-id> --lock-token "$LOCK"
+aws logs delete-log-group --log-group-name aws-waf-logs-lab-agent --region <region>
+aws elbv2 delete-load-balancer --load-balancer-arn <alb-arn>`,
+ 'No errors.']];
+const st=document.getElementById('steps');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+S.forEach((x,i)=>{st.insertAdjacentHTML('beforeend',`<div class="card step"><button class="copy" data-i="${i}">Copy</button><b>${i+1}. ${x[0]}</b> — ${x[1]}<pre>${esc(x[2])}</pre><p class="exp">Expected: ${x[3]}</p></div>`)});
+st.addEventListener('click',e=>{const b=e.target.closest('.copy');if(!b)return;navigator.clipboard.writeText(S[+b.dataset.i][2]).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)})});
+</script>
+</body></html>

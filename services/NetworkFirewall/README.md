@@ -34,7 +34,7 @@ Key highlights:
 
 ## Scenarios
 
-NET-004 to NET-017 are Lab tier — each ships a deploy script with a `teardown` path. NET-029 is Case analysis (design scenario with a CLI-first replication method, not yet run).
+NET-004 to NET-017 are Lab tier — each ships a deploy script with a `teardown` path. NET-029 is Case analysis (CLI-first replication method defined, not yet run). NET-032 is Lab tier (run in us-west-2 and in the field Region; the field symptom did not reproduce in either). NET-037 is Case analysis.
 
 - **[NET-004](scenarios/NET-004_tls_inspection_cross_signed_cert/)** — TLS inspection rejects a cross-signed certificate · Capital Markets
 - **[NET-005](scenarios/NET-005_asymmetric_routing_regional_natgw/)** — asymmetric routing with regional NAT Gateway and multi-AZ firewall · Airlines
@@ -42,6 +42,8 @@ NET-004 to NET-017 are Lab tier — each ships a deploy script with a `teardown`
 - **[NET-011](scenarios/NET-011_suricata_domain_allowlist_syn_drop/)** — Suricata domain allowlist never matches, catch-all drop kills the SYN · Regulated Financial Services
 - **[NET-017](scenarios/NET-017_fms_egress_regional_natgw_symmetry/)** — Firewall Manager centralized egress can't stay symmetric with a regional NAT Gateway and appliance mode · IT Consulting
 - **[NET-029](scenarios/NET-029_resolved_ip_validation_non_http_domain_egress/)** — resolved IP validation: domain-based egress for SSH/SFTP and SNI anti-spoofing with Route 53 Resolver provenance · Regulated Financial Services *(Case analysis)*
+- **[NET-032](scenarios/NET-032_resolved_ip_validation_az_scope_tgw_peering/)** — resolved IP validation on a transit gateway-attached firewall with clients behind a TGW peering: field sees the endpoint's AZ (confirmed service-side defect); labs in two Regions show the client's AZ · Consumer Internet *(Lab)*
+- **[NET-037](scenarios/NET-037_resolved_domain_only_domain_list_stateful_engine_stall/)** — a domain list with only `AWS_ROUTE_53_RESOLVED_DOMAIN` stalls the stateful engine: per-packet, per-domain lookups take down all egress · Media / Education *(Case analysis)*
 
 ## Industries Served
 

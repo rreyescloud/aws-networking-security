@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NET-036 · CaptchasAttempted on a Challenge-only web ACL</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1f;--mut:#5f6368;--card:#f1efe9;--bd:#dedad0;--acc:#2f6fde;--ok:#1e8e3e;--bad:#c5221f;--warn:#b06000;--code:#ecebe5}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--mut:#a3a3a3;--card:#202227;--bd:#33363c;--acc:#7aa7ff;--ok:#5bd37a;--bad:#ff7a70;--warn:#f0b450;--code:#262930}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:28px;line-height:1.2;margin:4px 0 10px}h2{font-size:21px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--bd)}h3{font-size:17px;margin:22px 0 6px}
+.kicker{color:var(--mut);font-size:13px}.lead{color:var(--mut);font-size:17px}
+nav a{color:var(--acc);margin-right:12px;font-size:14px}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin:14px 0}
+.warn{border-left:4px solid var(--warn)}.q{border-left:4px solid var(--acc)}.ans{border-left:4px solid var(--ok)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px;border-radius:8px;overflow:auto;margin:8px 0;white-space:pre}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:10px 0}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mut);font-weight:600}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;margin:12px 0}
+.flow span{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 9px}.flow b{color:var(--mut)}
+.sim label{display:block;font-size:14px;margin:8px 0 3px;color:var(--mut)}
+.sim select{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.trace{list-style:none;padding:0;margin:12px 0}.trace li{padding:6px 10px;border-radius:6px;margin:3px 0;border:1px solid var(--bd);font-size:14px;opacity:0;transform:translateX(-6px);animation:in .25s forwards}
+@keyframes in{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.trace li{animation:none;opacity:1;transform:none}}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.meter{border:1px solid var(--bd);border-radius:8px;padding:8px 10px}.meter .n{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}.meter .l{font-size:12.5px;color:var(--mut)}
+.meter.hot{border-color:var(--bad)}.meter.hot .n{color:var(--bad)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin:12px 0}
+.card h4{margin:0 0 4px;font-size:15px}.card .goal{margin:0 0 6px}.card .exp{font-size:13.5px;color:var(--mut)}
+.copy{float:right;font-size:12px;padding:3px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
+.snap{color:var(--warn);font-weight:600}
+abbr{text-decoration:underline dotted;cursor:help}
+button.run{font:inherit;padding:6px 14px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<div class="kicker">NET-036 · AWS WAF · CloudFront · Challenge / CAPTCHA · billing</div>
+<h1>CaptchasAttempted on a web ACL that only uses Challenge</h1>
+<p class="lead">The customer pays for CAPTCHA attempts on web ACLs that do not serve CAPTCHA today. In month 2, the data points to a bot that uses a third-party "solver" service. The solver calls the CAPTCHA endpoints with the context that the Challenge interstitial page exposes. In month 1, one web ACL still served real CAPTCHA.</p>
+<div class="box warn">Sanitized scenario. Names, IDs and fingerprint values are placeholders (<code>webacl-portal</code>, <code>111122223333</code>, <code>example.com</code>).</div>
+<nav><a href="#case">The case</a><a href="#how">How it works</a><a href="#data">The data</a><a href="#q">Questions</a><a href="#sim">Simulator</a><a href="#validate">What to validate</a><a href="#replicate">Replicate it</a><a href="#mistakes">Common mistakes</a></nav>
+
+<h2 id="case">What the customer asks</h2>
+<p>A public-sector judicial organization protects two web portals with AWS WAF on CloudFront. Both web ACLs use the <b>Challenge</b> action on HTML pages. They have no rule with the CAPTCHA action, no <code>CaptchaConfig</code> and no CAPTCHA JavaScript API key.</p>
+<p>Even so, CloudWatch shows <code>CaptchasAttempted</code> on these web ACLs, and billing charges the <code>CaptchaAttempted</code> usage type (USD 0.40 per 1,000).</p>
+<div class="flow"><span>Bot + residential proxies</span><b>→</b><span>CloudFront</span><b>→</b><span>web ACL · Challenge rule (HTML)</span><b>→</b><span>202 + interstitial page</span><b>→</b><span>CAPTCHA endpoints?</span></div>
+<p>Status: billing confirmed the amounts (two months, roughly 300–360 k attempts each). The technical questions are with the service team. The credit decision waits for their answer.</p>
+<div class="box warn">⚠️ <b>Read-only verification:</b> the current configuration has no CAPTCHA, but CloudTrail shows that <b>web ACL B had two CAPTCHA rules until the last day of month 1</b>. <code>CaptchaRequests</code> on web ACL B was ~3.9 M that month. "Never served CAPTCHA" is only true after that change.</div>
+
+<h2 id="how">How Challenge compares to CAPTCHA</h2>
+<table>
+<tr><th></th><th>Challenge</th><th>CAPTCHA</th></tr>
+<tr><td>What it does</td><td>Silent browser test (JavaScript). The user sees nothing.</td><td>Visible puzzle that the user solves.</td></tr>
+<tr><td>Response without a valid token</td><td>HTTP 202 + interstitial page</td><td>HTTP 405 + puzzle page</td></tr>
+<tr><td>Metric "action applied"</td><td><code>ChallengeRequests</code></td><td><code>CaptchaRequests</code></td></tr>
+<tr><td>Metric "a solution was submitted"</td><td><code>ChallengesAttempted</code></td><td><code>CaptchasAttempted</code> (billed)</td></tr>
+<tr><td>Result in the token</td><td><code>challenge.solveTimestamp</code></td><td><code>captcha.solveTimestamp</code></td></tr>
+</table>
+<p>Both actions share the same infrastructure: the integration script, the token domain and the <code>aws-waf-token</code> cookie. The Challenge interstitial page includes an encrypted web ACL context (it shows in the HTML as <code>gokuProps</code>) so that the script can request a token.</p>
+<p><b>The key point:</b> <code>CaptchaRequests</code> counts the times <i>your web ACL</i> applied the CAPTCHA action. <code>CaptchasAttempted</code> counts the times <i>someone</i> submitted a CAPTCHA solution tied to your web ACL. If the first is 0 and the second is not, the attempts do not come from one of your rules.</p>
+
+<h2 id="data">What the customer data shows</h2>
+<table>
+<tr><th>Signal</th><th>Value</th><th>Meaning</th></tr>
+<tr><td><code>CaptchaRequests</code></td><td>Web ACL A: always 0. Web ACL B: ~3.9 M in month 1, 0 after the CAPTCHA rules were removed</td><td>Web ACL B served real CAPTCHA in month 1. Since then, no web ACL serves it.</td></tr>
+<tr><td><code>CaptchasAttempted</code> vs <code>ChallengesAttempted</code> (peak day)</td><td>~81.6 k vs ~82.5 k; peak hour 7,074 = 7,074</td><td>About one CAPTCHA attempt per solved Challenge.</td></tr>
+<tr><td>Web ACL B, 3 quiet weeks</td><td>30 k–195 k solved Challenges/day, 39–1.9 k CAPTCHA attempts/day</td><td>Human traffic does not create CAPTCHA attempts.</td></tr>
+<tr><td>Web ACL A, two weeks after the peak</td><td>CAPTCHA attempts = 70–97 % of solved Challenges, every day</td><td>The bot is still active.</td></tr>
+<tr><td>Token in the logs</td><td>Challenge solved, <code>captcha.solveTimestamp = 0</code></td><td>Attempts happened, but no CAPTCHA ended up solved in the token.</td></tr>
+<tr><td>Traffic profile</td><td>1 JA4, 1 User-Agent, ~3,600 IPs/hour, 2 paths</td><td>Automated client behind residential proxies.</td></tr>
+<tr><td>CloudTrail</td><td>No <code>CreateAPIKey</code> in 90 days. CAPTCHA rules removed from web ACL B at the end of month 1</td><td>No API key. The peak on web ACL A stopped without a customer change.</td></tr>
+</table>
+<div class="box ans">Two hypotheses fit the 1:1 ratio:
+<br><b>A — Solver.</b> A third-party service takes the context from the interstitial page and calls the CAPTCHA endpoints (puzzle request and/or verification). Each call counts as an attempt on the customer's web ACL.
+<br><b>B — Metering defect.</b> The service also counts solved Challenges as CAPTCHA attempts.
+<br>The quiet weeks on web ACL B <b>rule out B</b>: up to ~195 k solved Challenges per day create fewer than 2 k CAPTCHA attempts. A metering defect would also count every human Challenge. A remains the most likely. The service team must confirm it.</div>
+
+<h2 id="q">The customer's questions, one by one</h2>
+<div class="box q"><b>1. Can a client create CaptchasAttempted by calling the CAPTCHA endpoints on its own when the web ACL only uses Challenge?</b></div>
+<p>The data says yes. <code>CaptchaRequests = 0</code> with a high <code>CaptchasAttempted</code> only fits if someone submits CAPTCHA solutions that the web ACL did not ask for. The service team confirms the exact mechanism.</p>
+<div class="box q"><b>2. Is this expected and documented? Which call is metered: puzzle request, verification or both?</b></div>
+<p>The public documentation defines <code>CaptchasAttempted</code> as attempts to solve the puzzle, and the price as "per CAPTCHA attempt". It does not document the case of a web ACL without a CAPTCHA action, or which exact call is metered. Only the service team can answer this.</p>
+<div class="box q"><b>3. How can it be prevented? Is there a setting to disable CAPTCHA on a web ACL?</b></div>
+<p>There is no documented setting to disable CAPTCHA per web ACL or to reject CAPTCHA solutions. Restricting <code>TokenDomains</code> does not help: the bot talks to the AWS endpoint, not to the customer's domain.</p>
+<p>What works is <b>not serving the interstitial page to the bot</b>. Without the interstitial, the bot has no context to give the solver:</p>
+<ol>
+<li>Add a <b>Block</b> rule with a higher priority than the Challenge rule. Combine JA4 + User-Agent + the two paths. A 403 response carries no context.</li>
+<li>Add a rate-based rule with the <b>JA4 fingerprint</b> aggregation key (not IP: the bot rotates ~3,600 IPs/hour).</li>
+<li>Optional: Bot Control at the TARGETED level before the Challenge rule, to cover a fingerprint change.</li>
+<li>Create a CloudWatch alarm on <code>CaptchasAttempted &gt; 0</code> for each web ACL. On a web ACL without CAPTCHA, any value is a signal.</li>
+</ol>
+<div class="box warn">⚠️ The bot's JA4 (<code>t13d1516h2_…</code>) is the same one that regular Chrome uses. Do not block on JA4 alone: combine it with User-Agent and paths, and start in Count.</div>
+<div class="box q"><b>4. Review and credit of the charges.</b></div>
+<p>The credit decision waits for the service team.</p>
+<ul><li><b>Month 1 week (web ACL B):</b> overlaps active CAPTCHA rules (12 k–31 k puzzles served per day). Attempts exceeded puzzles served, but the puzzles were real. Hard to defend.</li><li><b>Month 2 week (both web ACLs):</b> <code>CaptchaRequests = 0</code>. This is the clean period, plus the daily attempts on web ACL A since then.</li></ul>
+<div class="box q"><b>5. Daily breakdown per web ACL.</b></div>
+<p>Billing data does not split by web ACL. CloudWatch does: <code>CaptchasAttempted</code> with the <code>WebACL</code> dimension and a 1-day period gives the breakdown (command in the replication section). 1-day datapoints are kept for 455 days.</p>
+<table><tr><th>Month</th><th>Web ACL B</th><th>Web ACL A</th><th>CloudWatch total</th><th>Billing</th></tr><tr><td>Month 1</td><td>~340 k</td><td>0</td><td>~340 k</td><td>~317 k</td></tr><tr><td>Month 2</td><td>~180 k</td><td>~179 k</td><td>~359 k</td><td>~359 k</td></tr></table>
+<p>Month 2 matches billing. Month 1 differs by ~7 %; the cause is not identified.</p>
+<p>Note: from 1 February 2027 the AWS WAF pricing model changes and the CAPTCHA and Challenge charges are removed.</p>
+
+<h2 id="sim">Simulator: which metrics go up</h2>
+<div class="box sim">
+<div class="grid">
+<div><label for="who">Who arrives</label><select id="who"><option value="human">Human user (browser)</option><option value="bot">Bot with a solver service</option></select></div>
+<div><label for="fix">Block rule (JA4 + UA + path) before Challenge</label><select id="fix"><option value="off">No</option><option value="on">Yes</option></select></div>
+<div><label for="n">Requests</label><select id="n"><option>1000</option><option selected>7074</option><option>80000</option></select></div>
+</div>
+<button class="run" id="go">Send traffic</button>
+<ul class="trace" id="trace"></ul>
+<div class="meters" id="meters"></div>
+<div id="cost" style="font-weight:600"></div>
+</div>
+
+<h2 id="validate">What to validate, in order</h2>
+<ol>
+<li>Confirm that the web ACL has no CAPTCHA: no rule with <code>Action.Captcha</code>, no <code>CaptchaConfig</code>, no managed-rule override to CAPTCHA.</li>
+<li>Get <code>CaptchaRequests</code>, <code>CaptchasAttempted</code> and <code>ChallengesAttempted</code> per day and per web ACL.</li>
+<li>Compare a day with the bot and a day without it. If the quiet day has a high <code>ChallengesAttempted</code> and <code>CaptchasAttempted</code> ≈ 0, the count comes from the bot (hypothesis A).</li>
+<li>In the WAF logs for the peak hour, check <code>captchaResponse</code>, <code>challengeResponse</code>, JA4 and User-Agent.</li>
+<li>Run the Block rule in Count for one day. Verify that it counts the bot and not real users. Then switch it to Block.</li>
+<li>Confirm that <code>CaptchasAttempted</code> drops to ~0 after the Block.</li>
+</ol>
+
+<h2 id="replicate">Replicate it (CLI-first)</h2>
+<p>Lab in a test account, REGIONAL scope with a fixed-response ALB (faster than CloudFront; the metrics are the same). Region: <code>us-east-1</code>.</p>
+<div id="cards"></div>
+
+<h2 id="mistakes">Common mistakes</h2>
+<ul>
+<li>Reading <code>CaptchasAttempted</code> as "CAPTCHAs served". That is <code>CaptchaRequests</code>.</li>
+<li>Blocking on JA4 alone: the bot's JA4 is regular Chrome's.</li>
+<li>Rate limiting by IP: with residential proxies each IP sends few requests.</li>
+<li>Assuming <code>TokenDomains</code> limits who calls the CAPTCHA endpoints. It only controls which domains accept the token.</li>
+<li>Promising the credit, or stating which call is metered, before the service team answers.</li>
+<li>Trusting the current configuration for past dates. Check <code>UpdateWebACL</code> in CloudTrail: web ACL B had CAPTCHA rules in month 1.</li>
+</ul>
+</main>
+<script>
+const STEPS=[
+{h:"1 · Create the fixed-response ALB",g:"Create an ALB that returns 200 without a backend.",c:`aws elbv2 create-load-balancer --name lab-chal-alb \\
+  --subnets <subnet-a> <subnet-b> --security-groups <sg-web> \\
+  --query 'LoadBalancers[0].[LoadBalancerArn,DNSName]' --output table
+aws elbv2 create-listener --load-balancer-arn <alb-arn> --protocol HTTP --port 80 \\
+  --default-actions 'Type=fixed-response,FixedResponseConfig={StatusCode=200,ContentType=text/html,MessageBody=<html>ok</html>}'`,e:"Output: ALB ARN and DNSName."},
+{h:"2 · Create a Challenge-only web ACL",g:"Create a web ACL with one Challenge rule for /app and no CAPTCHA.",c:`aws wafv2 create-web-acl --scope REGIONAL --name webacl-portal \\
+  --default-action Allow={} \\
+  --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=webacl-portal \\
+  --rules '[{"Name":"CHAL_HTML","Priority":10,"Action":{"Challenge":{}},
+    "Statement":{"ByteMatchStatement":{"SearchString":"/app","FieldToMatch":{"UriPath":{}},
+      "TextTransformations":[{"Priority":0,"Type":"NONE"}],"PositionalConstraint":"STARTS_WITH"}},
+    "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"CHAL_HTML"}}]' \\
+  --query 'Summary.[ARN,LockToken]' --output table`,e:"Output: ARN and LockToken."},
+{h:"3 · Associate and confirm there is no CAPTCHA",g:"Associate the web ACL with the ALB. Check that no rule uses CAPTCHA.",c:`aws wafv2 associate-web-acl --web-acl-arn <webacl-arn> --resource-arn <alb-arn>
+aws wafv2 get-web-acl --scope REGIONAL --name webacl-portal --id <webacl-id> \\
+  --query '{captchaRules:WebACL.Rules[?Action.Captcha].Name,captchaConfig:WebACL.CaptchaConfig,integrationUrl:ApplicationIntegrationURL}'`,e:"Expected: captchaRules = [], captchaConfig = null. Note integrationUrl."},
+{h:"4 · Inspect the interstitial page",g:"Request /app without a token. Check the 202 and the context in the HTML.",c:`curl -s -o /tmp/chal.html -w '%{http_code}\\n' http://<alb-dns>/app
+grep -oE 'gokuProps|challenge\\.js' /tmp/chal.html | sort -u`,e:"Expected: 202 and the strings gokuProps and challenge.js. This is the context a solver uses."},
+{h:"5 · Baseline: human traffic",g:"Open http://&lt;alb-dns&gt;/app in a browser 20 times (private windows). Wait 5 minutes and read the metrics.",c:`for m in ChallengeRequests ChallengesAttempted CaptchaRequests CaptchasAttempted; do
+  echo -n "$m: "; aws cloudwatch get-metric-statistics --namespace AWS/WAFV2 --metric-name $m \\
+    --dimensions Name=WebACL,Value=webacl-portal Name=Region,Value=us-east-1 Name=Rule,Value=ALL \\
+    --start-time $(date -u -v-1H +%FT%TZ) --end-time $(date -u +%FT%TZ) --period 3600 --statistics Sum \\
+    --query 'Datapoints[0].Sum' --output text; done`,e:"Expected: ChallengesAttempted > 0 and CaptchasAttempted = 0 (or None). If CaptchasAttempted goes up here, it is hypothesis B.",s:"📸 Checkpoint: CloudWatch → Metrics → AWS/WAFV2 with the 4 metrics. screencapture -iW lab/evidence/05-baseline.png"},
+{h:"6 · Break: CAPTCHA attempts without a CAPTCHA action",g:"Create CAPTCHA attempts against the web ACL context with the official CAPTCHA JavaScript API (API key for the lab domain, same integrationUrl) on your own test page.",c:`aws wafv2 create-api-key --scope REGIONAL --token-domains <alb-dns> --query APIKey --output text
+# Test page: load <integrationUrl>/jsapi.js and call AwsWafCaptcha.renderCaptcha(...)
+# Submit 10 wrong solutions on purpose. Do not use third-party solver services.`,e:"Check whether CaptchasAttempted goes up on webacl-portal with CaptchaRequests = 0. If this step does not reproduce it, record the result: the service team confirms the exact mechanism.",s:"📸 Checkpoint: CaptchaRequests = 0 and CaptchasAttempted > 0. screencapture -iW lab/evidence/06-symptom.png"},
+{h:"7 · Fix: Block before Challenge",g:"Add a priority-0 Block rule that combines the test client User-Agent and the path. In production add JA4 and start in Count.",c:`aws wafv2 get-web-acl --scope REGIONAL --name webacl-portal --id <webacl-id> --query LockToken --output text
+# Add to the rules JSON (update-web-acl replaces the full list):
+# {"Name":"BLOCK_SOLVER_PROFILE","Priority":0,"Action":{"Block":{}},
+#  "Statement":{"AndStatement":{"Statements":[
+#   {"ByteMatchStatement":{"SearchString":"lab-bot/1.0","FieldToMatch":{"SingleHeader":{"Name":"user-agent"}},"TextTransformations":[{"Priority":0,"Type":"NONE"}],"PositionalConstraint":"EXACTLY"}},
+#   {"ByteMatchStatement":{"SearchString":"/app","FieldToMatch":{"UriPath":{}},"TextTransformations":[{"Priority":0,"Type":"NONE"}],"PositionalConstraint":"STARTS_WITH"}}]}},
+#  "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"BLOCK_SOLVER_PROFILE"}}
+# Production: third statement with FieldToMatch {"JA4Fingerprint":{"FallbackBehavior":"NO_MATCH"}}
+aws wafv2 update-web-acl --scope REGIONAL --name webacl-portal --id <webacl-id> --lock-token <token> \\
+  --default-action Allow={} --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=webacl-portal \\
+  --rules file://rules-fixed.json`,e:"Output: NextLockToken."},
+{h:"8 · Verify the fix",g:"The test client gets a 403 without the interstitial. No context, no attempts.",c:`curl -s -o /tmp/blk.html -w '%{http_code}\\n' -A 'lab-bot/1.0' http://<alb-dns>/app
+grep -c gokuProps /tmp/blk.html`,e:"Expected: 403 and 0. In CloudWatch, BLOCK_SOLVER_PROFILE BlockedRequests > 0 and no new CaptchasAttempted.",s:"📸 Checkpoint: 403 + BlockedRequests metric. screencapture -iW lab/evidence/08-fixed.png"},
+{h:"9 · Daily breakdown per web ACL (question 5)",g:"Get CaptchasAttempted per day for one month.",c:`aws cloudwatch get-metric-statistics --namespace AWS/WAFV2 --metric-name CaptchasAttempted \\
+  --dimensions Name=WebACL,Value=<webacl-name> Name=Rule,Value=ALL \\
+  --start-time 2026-10-01T00:00:00Z --end-time 2026-11-01T00:00:00Z --period 86400 --statistics Sum \\
+  --query 'sort_by(Datapoints,&Timestamp)[].[Timestamp,Sum]' --output table
+# CloudFront scope: --region us-east-1, no Region dimension. Confirm dimensions with aws cloudwatch list-metrics.`,e:"Output: one row per day with the total."},
+{h:"10 · Teardown",g:"⚠️ Lab account only. Delete in reverse order. Confirm each deletion.",c:`aws wafv2 disassociate-web-acl --resource-arn <alb-arn>
+aws wafv2 delete-api-key --scope REGIONAL --api-key <api-key>
+aws wafv2 delete-web-acl --scope REGIONAL --name webacl-portal --id <webacl-id> --lock-token <token>
+aws elbv2 delete-load-balancer --load-balancer-arn <alb-arn>`,e:"Expected: no output. list-web-acls no longer shows webacl-portal."}
+];
+const cards=document.getElementById('cards');
+STEPS.forEach((s,i)=>{const d=document.createElement('div');d.className='card';
+d.innerHTML=`<button class="copy" data-i="${i}">Copy</button><h4>${s.h}</h4><p class="goal">${s.g}</p><pre></pre><div class="exp">${s.e}</div>${s.s?`<div class="snap">${s.s}</div>`:''}`;
+d.querySelector('pre').textContent=s.c;cards.appendChild(d);});
+cards.addEventListener('click',e=>{const b=e.target.closest('.copy');if(!b)return;navigator.clipboard.writeText(STEPS[b.dataset.i].c).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)})});
+
+function run(){
+ const who=document.getElementById('who').value,fix=document.getElementById('fix').value==='on',n=+document.getElementById('n').value;
+ const t=[],m={ChallengeRequests:0,ChallengesAttempted:0,CaptchaRequests:0,CaptchasAttempted:0,BlockedRequests:0};
+ t.push('GET /app without a token reaches CloudFront');
+ if(fix&&who==='bot'){t.push('Rule BLOCK_SOLVER_PROFILE (priority 0): JA4 + UA + path match → 403');t.push('Response without an interstitial page → the solver has no context');m.BlockedRequests=n;}
+ else{
+  if(fix)t.push('Rule BLOCK_SOLVER_PROFILE: regular browser UA → no match');
+  t.push('Rule CHAL_HTML: no token → Challenge → HTTP 202 + interstitial with context');m.ChallengeRequests=n;
+  if(who==='human'){t.push('The browser runs challenge.js and solves the Challenge');m.ChallengesAttempted=n;t.push('Valid token → the page loads. No CAPTCHA call');}
+  else{t.push('The bot sends the context to the solver service');t.push('The solver calls the CAPTCHA endpoints with that context → attempt tied to your web ACL');m.CaptchasAttempted=n;t.push('The solver solves the Challenge and returns the token');m.ChallengesAttempted=n;}
+ }
+ const tr=document.getElementById('trace');tr.innerHTML='';t.forEach((x,i)=>{const li=document.createElement('li');li.textContent=x;li.style.animationDelay=(i*0.12)+'s';tr.appendChild(li);});
+ document.getElementById('meters').innerHTML=Object.entries(m).map(([k,v])=>`<div class="meter ${k==='CaptchasAttempted'&&v>0?'hot':''}"><div class="n">${v.toLocaleString('en-US')}</div><div class="l">${k}</div></div>`).join('');
+ document.getElementById('cost').textContent=`CAPTCHA charge: USD ${(m.CaptchasAttempted*0.0004).toFixed(2)}  ·  CaptchaRequests stays at 0`;
+}
+document.getElementById('go').addEventListener('click',run);run();
+</script>
+</body>
+</html>

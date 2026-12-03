@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Network Firewall TGW-attached + TGW peering: which AZ resolved IP validation uses (field vs lab)</title>
+<style>
+:root{color-scheme:light;--bg:#fcfcfb;--s2:#f1f0ec;--tx:#0b0b0b;--t2:#52514e;--mu:#8a8984;--gr:#e4e3de;--acc:#2a78d6;--s1:#2a78d6;--s2c:#eb6834;--ok:#008300;--bad:#c62f2f;--wn:#b26b00;--code:#f1f0ec}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1a1a19;--s2:#242422;--tx:#f0efec;--t2:#c3c2b7;--mu:#8f8e86;--gr:#33332f;--acc:#3987e5;--s1:#3987e5;--s2c:#d95926;--ok:#0ca30c;--bad:#e66767;--wn:#e0a030;--code:#242422}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:780px;margin:0 auto;padding:32px 20px 80px}h1{font-size:1.6rem;line-height:1.25;margin:0 0 8px}
+h2{font-size:1.22rem;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--gr)}h3{font-size:1.03rem;margin:20px 0 6px}
+.lead{color:var(--t2);font-size:1.04rem}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.87em;word-break:break-word}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:.8rem;line-height:1.45;margin:0;white-space:pre}
+nav{font-size:.9rem;color:var(--t2)}nav a{color:inherit;margin-right:10px}
+.card{background:var(--s2);border-radius:10px;padding:14px 16px;margin:12px 0}
+.tag{display:inline-block;font-size:.74rem;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;margin-right:6px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.wn{color:var(--wn)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;align-items:center}.ctrl b{font-size:.85rem;min-width:150px}
+.ctrl button{font:inherit;font-size:.85rem;border:1px solid var(--gr);background:var(--bg);color:var(--tx);border-radius:8px;padding:5px 10px;cursor:pointer}
+.ctrl button[aria-pressed=true]{border-color:var(--acc);outline:2px solid var(--acc)}
+.ctrl label{font-size:.85rem}
+.path{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.82rem;margin:10px 0}.path .n{border:1px solid var(--gr);border-radius:8px;padding:6px 9px;background:var(--bg);transition:all .3s}
+.path .n.hot{border-color:var(--acc);outline:2px solid var(--acc)}.path .n.dead{border-color:var(--bad);color:var(--bad)}.path .a{color:var(--mu)}
+.out{font-weight:600;margin-top:8px}.exp{font-size:.85rem;color:var(--t2);margin-top:6px}
+table{border-collapse:collapse;width:100%;font-size:.84rem;margin:8px 0}th,td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--gr)}th:first-child,td:first-child{text-align:left}th{color:var(--t2);font-weight:600}
+.chart{position:relative}.chart svg{width:100%;height:auto;display:block}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--gr);border-radius:8px;padding:6px 9px;font-size:.78rem;box-shadow:0 2px 8px rgba(0,0,0,.12);display:none;white-space:nowrap}
+.legend{display:flex;gap:16px;font-size:.84rem;color:var(--t2);margin:4px 0}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:6px}
+.step{border-left:3px solid var(--acc);padding-left:12px;margin:18px 0}.step .h{font-weight:600}
+.copy{float:right;font-size:.74rem;border:1px solid var(--gr);background:var(--bg);color:var(--tx);border-radius:6px;padding:2px 8px;cursor:pointer;margin-bottom:4px}
+details summary{cursor:pointer;color:var(--t2);font-size:.88rem}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<p class="lead" style="margin:0 0 4px;font-size:.85rem">AWS Network Firewall (transit gateway-attached) · Route 53 resolved IP validation · Transit Gateway peering · Suricata</p>
+<h1>TGW peering and resolved IP validation: the field sees the endpoint's AZ, the lab shows the client's AZ</h1>
+<div class="card" style="border-left:4px solid var(--acc,#2a78d6)"><b>Update 2026-12-03.</b> AWS confirmed a service-side defect in the field firewall: the client's AZ doesn't reach the validation, and the engine silently uses the endpoint's AZ. The lab was rerun in the field's own Region, without context features, and again carried the client's AZ across the peering. The trigger specific to the field environment is under investigation.</div>
+<p class="lead">The firewall is attached to the transit gateway, and the clients arrive through a <b>TGW peering</b>. In the field, the rule with <code>aws_route_53_resolved_domain</code> fails when the endpoint is in another AZ, as if validation used the endpoint's AZ. <b>The lab (us-west-2, same topology) doesn't reproduce it:</b> validation uses the client's AZ, also through the peering, as the documentation says. The field behavior is still unexplained.</p>
+<nav><a href="#what">What happens</a><a href="#sim">Simulator</a><a href="#ev">Evidence</a><a href="#lab">Lab</a><a href="#q">Questions</a><a href="#cli">Replicate (CLI)</a><a href="#err">Common mistakes</a></nav>
+
+<h2 id="what">1. What happens</h2>
+<p>A consumer platform has two transit gateways in the same Region, <b>prod</b> and <b>non-prod</b>, joined by a peering. The firewall is attached to the prod TGW, with endpoints in <b>az2</b> and <b>az3</b> (none in az1). Non-prod clients reach prod servers through the peering and the firewall.</p>
+<pre>client (non-prod, az2) → TGW non-prod → peering → TGW prod → firewall (endpoint az2 | az3) → server (prod, az1/az2/az3)</pre>
+<ul>
+<li>The rule allows TLS by SNI <b>and</b> resolved domain: <code>pass tls ... (tls.sni; content:"app.example.com"; ... aws_route_53_resolved_domain:"app.example.com"; flow:to_server, established;)</code>.</li>
+<li>The default action is <code>aws:drop_established_app_layer_to_server</code>.</li>
+<li><b>Symptom:</b> from a client in az2, TLS to the server's az2 IP always passes. To az3 it always fails: the TCP handshake completes and the ClientHello is dropped. To az1 it passes about 50%.</li>
+<li>Removing only the <code>aws_route_53_resolved_domain</code> keyword makes all three AZs pass 100%.</li>
+</ul>
+<div class="card"><b>Terms.</b> <b>Resolved IP validation</b>: Network Firewall checks that the destination IP came from a Route 53 Resolver answer. <b>Per AZ</b>: resolutions are recorded per AZ, and each endpoint validates against its own AZ. <b>Transit gateway-attached exception</b>: per the documentation, the TGW attachment carries the client's AZ, and the firewall validates against that AZ. <b>Peering attachment</b>: joins two TGWs. It isn't a VPC attachment and doesn't belong to the client's AZ.</div>
+
+<h2 id="sim">2. Simulator: which AZ the firewall validates against</h2>
+<p>Pick the destination AZ, the path and who resolved the name. The simulator applies the documentation (direct attachment) and the case hypothesis (peering).</p>
+<div class="card">
+<div class="ctrl"><b>Client path</b><button data-g="path" data-v="peer" aria-pressed="true">TGW peering — field (confirmed defect)</button><button data-g="path" data-v="peerlab" aria-pressed="false">TGW peering — lab result</button><button data-g="path" data-v="direct" aria-pressed="false">VPC attachment on the firewall's TGW</button></div>
+<div class="ctrl"><b>Destination AZ</b><button data-g="dst" data-v="1" aria-pressed="false">az1</button><button data-g="dst" data-v="2" aria-pressed="false">az2</button><button data-g="dst" data-v="3" aria-pressed="true">az3</button></div>
+<div class="ctrl"><b>Resolved the name</b><label><input type="checkbox" id="r2" checked> the client (az2)</label><label><input type="checkbox" id="r3"> another host in az3</label></div>
+<div class="ctrl" id="epc" style="display:none"><b>Endpoint used (no az1 endpoint)</b><button data-g="ep" data-v="2" aria-pressed="true">az2</button><button data-g="ep" data-v="3" aria-pressed="false">az3</button></div>
+<div class="path" id="pth"></div>
+<div class="out" id="out"></div>
+<div class="exp" id="why"></div>
+</div>
+<p class="exp"><b>Field (confirmed defect):</b> validation uses the endpoint's AZ, and the endpoint follows the destination's AZ (field flow logs). <b>Neither lab reproduces it</b>, including the run in the field Region. <b>Lab result:</b> validation uses the client's AZ, the same as with a direct VPC attachment, and the endpoint is chosen per flow (hash), not by destination AZ.</p>
+
+<h2 id="ev">3. Evidence</h2>
+<h3>3.1 DNS metrics per endpoint (daily sums, CloudWatch)</h3>
+<div class="ctrl" id="epsel"><button data-e="b" aria-pressed="true">Endpoint az2</button><button data-e="c" aria-pressed="false">Endpoint az3</button></div>
+<div class="legend"><span><i style="background:var(--s1)"></i>DnsResolvedFlows</span><span><i style="background:var(--s2c)"></i>DnsUnresolvedFlows</span></div>
+<div class="chart" id="chart"><svg id="svg" viewBox="0 0 700 240" role="img" aria-label="Resolved and unresolved flows per day"></svg><div class="tip" id="tip"></div></div>
+<details><summary>Show table</summary><table id="tbl"></table></details>
+<ul>
+<li><b>az2 endpoint:</b> almost all resolved. Clients resolve in az2, and their az2 destinations use this endpoint.</li>
+<li><b>az3 endpoint:</b> almost all unresolved, except one day (day 3) when something resolved the names in az3. This fits "validate in the endpoint's AZ".</li>
+<li><code>DnsAzUnavailableFlows</code> = 0 on both. The zone that is used is supported. It is just not the client's zone.</li>
+</ul>
+<h3>3.2 Controlled test</h3>
+<pre>rule with aws_route_53_resolved_domain     az1 6/10   az2 10/10   az3 0/10
+same rule without the keyword              az1 10/10  az2 10/10   az3 10/10
+control: 3 names on the same az3 IP        az2 5/5    az3 0/5     (both runs)</pre>
+<h3>3.3 "It starts to work by itself"</h3>
+<p>A broker in az3 failed 0/100 from an az2 client. CI hosts in az3 then resolved the names. From that moment, the same client passed 100%. Another client filled the shared az3 pool.</p>
+
+<h2 id="lab">4. Lab result (us-west-2)</h2>
+<p>Same topology: two TGWs in one account and Region with a peering, a TGW-attached firewall with endpoints in az2 and az3, the peering route table sending <code>0.0.0.0/0</code> to the firewall, an internal ALB with one IP per AZ, and Lambda clients in az2 and az3. Each test uses a fresh name. Two runs on different days gave the same result.</p>
+<pre>T1  az2 client resolves app and connects                  az1 10/10  az2 10/10  az3 10/10
+T2  nobody resolved app4; az2 client connects, no DNS     0/6 on all 3 IPs
+T3  an az3 host resolves app4 (the az2 client doesn't)
+T4  az2 client connects to app4, no DNS                   0/6 on all 3 IPs, through BOTH endpoints
+T5  az3 client connects to app4, no DNS                   6/6 on all 3 IPs, through BOTH endpoints
+T6  control: client on a direct VPC attachment (az2)      6/6 on all 3 IPs</pre>
+<ul>
+<li><b>T4 fails on the az3 endpoint</b>, which holds the resolution. <b>T5 passes on the az2 endpoint</b>, which doesn't. Validation uses the client's AZ.</li>
+<li>The flow logs show every destination using both endpoints (per-flow hash). In the field, each destination always uses the endpoint in its own AZ. That difference is unexplained.</li>
+<li><b>Not tested:</b> the field Region (opt-in) and a server VPC in another account.</li>
+</ul>
+
+<h2 id="q">5. The customer's questions</h2>
+<h3>5.1 Expected behind a TGW peering, or a defect?</h3>
+<p><b>Not expected.</b> In the lab, with the same topology, the client's zone crosses the peering and validation works in every AZ. The field behavior departs from that. It goes to the service team with the contrast.</p>
+<h3>5.2 How is the endpoint chosen, and which zone is used?</h3>
+<p>In the lab, the endpoint is chosen per flow and validation uses the client's AZ. In the field, the endpoint follows the destination's AZ and validation behaves as if it used the endpoint's AZ. Both differ from the lab.</p>
+<h3>5.3 Which supported design works?</h3>
+<ul>
+<li>Per the documentation and the lab, the current peering design should already work. A lab-tested alternative: attach the client VPCs <b>directly</b> to the firewall's TGW.</li>
+<li>Or inspect on the non-prod side, with a firewall on that TGW.</li>
+<li>Interim: for sources that arrive through the peering, remove the keyword and keep the SNI condition. The controlled test proves that it works.</li>
+</ul>
+<h3>5.4 Is an endpoint needed in every AZ?</h3>
+<p><b>No.</b> In the lab, with endpoints only in az2 and az3, az1 destinations pass 10/10, because validation uses the client's AZ. In the field, adding one wouldn't fix the az3 failure.</p>
+<h3>5.5 How long are entries kept after the TTL?</h3>
+<p>The documentation says that a resolution is kept <b>longer than its TTL</b>, but it doesn't publish the duration. When it expires, <code>DNSExpiryExceptionPolicy</code> applies to in-progress connections. New connections fail as unresolved.</p>
+<h2 id="cli">6. How to replicate it (CLI-first)</h2>
+<p>⚠️ Run everything in a <b>lab account</b> only. Use a Region where resolved IP validation is available in the AZs that you pick. Values in <code>&lt;&gt;</code> are placeholders.</p>
+<div class="step"><div class="h">1. Create two TGWs and the peering</div><button class="copy">Copy</button><pre>aws ec2 create-transit-gateway --description tgw-fw --query TransitGateway.TransitGatewayId --output text
+aws ec2 create-transit-gateway --description tgw-clients --query TransitGateway.TransitGatewayId --output text
+aws ec2 create-transit-gateway-peering-attachment --transit-gateway-id &lt;tgw-clients&gt; \
+  --peer-transit-gateway-id &lt;tgw-fw&gt; --peer-account-id &lt;ACCOUNT_A&gt; --peer-region &lt;region&gt;
+aws ec2 accept-transit-gateway-peering-attachment --transit-gateway-attachment-id &lt;tgw-attach-peering&gt;</pre><div class="exp">Expected: the peering reaches <code>available</code>.</div></div>
+<div class="step"><div class="h">2. Create the VPCs: client (on tgw-clients) and server (on tgw-fw, subnets in 3 AZs)</div><button class="copy">Copy</button><pre>aws ec2 create-transit-gateway-vpc-attachment --transit-gateway-id &lt;tgw-clients&gt; --vpc-id &lt;vpc-client&gt; --subnet-ids &lt;subnet-az2&gt;
+aws ec2 create-transit-gateway-vpc-attachment --transit-gateway-id &lt;tgw-fw&gt; --vpc-id &lt;vpc-server&gt; \
+  --subnet-ids &lt;subnet-az1&gt; &lt;subnet-az2&gt; &lt;subnet-az3&gt;</pre><div class="exp">Add a TLS listener (for example an NLB) with one IP per AZ, and a private record <code>app.example.com</code>.</div></div>
+<div class="step"><div class="h">3. Create the DNS Firewall anchor rule group and associate it with both VPCs</div><button class="copy">Copy</button><pre>aws route53resolver create-firewall-rule-group --name anchor --query FirewallRuleGroup.Id --output text
+aws route53resolver associate-firewall-rule-group --firewall-rule-group-id &lt;rslvr-frg-anchor&gt; --vpc-id &lt;vpc-client&gt; --priority 101 --name a-client
+aws route53resolver associate-firewall-rule-group --firewall-rule-group-id &lt;rslvr-frg-anchor&gt; --vpc-id &lt;vpc-server&gt; --priority 101 --name a-server</pre></div>
+<div class="step"><div class="h">4. Create the rule group and the policy with resolved IP validation</div><button class="copy">Copy</button><pre>cat &gt; rg.json &lt;&lt;'EOF'
+{"RulesSource":{"RulesString":"pass tls $HOME_NET any -&gt; $EXTERNAL_NET 443 (tls.sni; content:\"app.example.com\"; nocase; startswith; endswith; aws_route_53_resolved_domain:\"app.example.com\"; flow:to_server, established; sid:5010; rev:1;)"},
+ "RuleVariables":{"IPSets":{"HOME_NET":{"Definition":["&lt;client-cidr&gt;"]}}},"StatefulRuleOptions":{"RuleOrder":"STRICT_ORDER"}}
+EOF
+aws network-firewall create-rule-group --rule-group-name rg-az-scope --type STATEFUL --capacity 100 --rule-group file://rg.json
+cat &gt; pol.json &lt;&lt;'EOF'
+{"StatelessDefaultActions":["aws:forward_to_sfe"],"StatelessFragmentDefaultActions":["aws:forward_to_sfe"],
+ "StatefulEngineOptions":{"RuleOrder":"STRICT_ORDER"},"StatefulDefaultActions":["aws:drop_established_app_layer_to_server"],
+ "StatefulRuleGroupReferences":[{"ResourceArn":"&lt;rg-arn&gt;","Priority":100}],
+ "Route53ResolvedIPValidation":{"Action":"ALERT","DNSFirewallRuleGroupId":"&lt;rslvr-frg-anchor&gt;","DNSExpiryExceptionPolicy":"CONTINUE","SourceIPRanges":[{"AddressDefinition":"&lt;client-cidr&gt;"}]}}
+EOF
+aws network-firewall create-firewall-policy --firewall-policy-name pol-az-scope --firewall-policy file://pol.json</pre></div>
+<div class="step"><div class="h">5. Create the TGW-attached firewall in az2 and az3, and route through it</div><button class="copy">Copy</button><pre>aws network-firewall create-firewall --firewall-name fw-az-scope --firewall-policy-arn &lt;pol-arn&gt; \
+  --transit-gateway-id &lt;tgw-fw&gt; --availability-zone-mappings AvailabilityZone=&lt;az2-id&gt; AvailabilityZone=&lt;az3-id&gt;
+aws network-firewall describe-firewall --firewall-name fw-az-scope \
+  --query 'FirewallStatus.TransitGatewayAttachmentSyncState' --output table
+# peering route table on tgw-fw: 0.0.0.0/0 -&gt; firewall network-function attachment
+aws ec2 create-transit-gateway-route --transit-gateway-route-table-id &lt;rtb-peering&gt; \
+  --destination-cidr-block 0.0.0.0/0 --transit-gateway-attachment-id &lt;tgw-attach-fw&gt;</pre><div class="exp">Expected: <code>READY</code>. Add the return route to the client CIDR through the peering.</div></div>
+<div class="step"><div class="h">6. Break: from the client (az2), connect to the IP in each AZ</div><button class="copy">Copy</button><pre>for ip in &lt;ip-az1&gt; &lt;ip-az2&gt; &lt;ip-az3&gt;; do ok=0; for i in $(seq 10); do
+  curl -sk --max-time 3 --resolve app.example.com:443:$ip https://app.example.com/ -o /dev/null &amp;&amp; ok=$((ok+1)); done
+  echo "$ip $ok/10"; done</pre><div class="exp">First resolve the name on the client (<code>dig app.example.com</code>). Field symptom: az2 10/10, az3 0/10, az1 ~5/10. Lab result: 10/10 on all three. 📸 Checkpoint: flow logs with <code>route53_resolved_ip</code> and the endpoint of each flow.</div></div>
+<div class="step"><div class="h">7. Verify the metrics per endpoint</div><button class="copy">Copy</button><pre>for M in DnsResolvedFlows DnsUnresolvedFlows DnsAzUnavailableFlows; do for AZ in &lt;az2-name&gt; &lt;az3-name&gt;; do
+aws cloudwatch get-metric-statistics --namespace AWS/NetworkFirewall --metric-name $M \
+  --dimensions Name=FirewallName,Value=fw-az-scope Name=AvailabilityZone,Value=$AZ Name=Engine,Value=Stateful \
+  --start-time &lt;t0&gt; --end-time &lt;t1&gt; --period 300 --statistics Sum --query 'Datapoints[].Sum' --output text; done; done</pre></div>
+<div class="step"><div class="h">8. Compare: move the client to a VPC attachment on tgw-fw and repeat step 6</div><div class="exp">Expected and observed in the lab: 10/10 in all three AZs, the same as through the peering. To separate "client AZ" from "endpoint AZ", resolve a fresh name only from az3 and connect from az2 without DNS (lab T3–T5). 📸 Checkpoint.</div></div>
+<div class="step"><div class="h">9. Teardown (reverse order)</div><p class="exp">⚠️ Lab account only. Confirm each name before you delete it.</p><button class="copy">Copy</button><pre>aws network-firewall delete-firewall --firewall-name fw-az-scope
+aws network-firewall delete-firewall-policy --firewall-policy-name pol-az-scope
+aws network-firewall delete-rule-group --rule-group-name rg-az-scope --type STATEFUL
+aws route53resolver disassociate-firewall-rule-group --firewall-rule-group-association-id &lt;assoc-id&gt;   # x2
+aws route53resolver delete-firewall-rule-group --firewall-rule-group-id &lt;rslvr-frg-anchor&gt;
+aws ec2 delete-transit-gateway-vpc-attachment --transit-gateway-attachment-id &lt;tgw-attach-vpc&gt;          # x2
+aws ec2 delete-transit-gateway-peering-attachment --transit-gateway-attachment-id &lt;tgw-attach-peering&gt;
+aws ec2 delete-transit-gateway --transit-gateway-id &lt;tgw-clients&gt;
+aws ec2 delete-transit-gateway --transit-gateway-id &lt;tgw-fw&gt;</pre></div>
+
+<h2 id="err">7. Common mistakes</h2>
+<ul>
+<li><b>Treating a hypothesis that fits the data as proven.</b> The field hypothesis explained everything, and the lab ruled it out. Separate the variables with fresh names and clients in different AZs.</li>
+<li><b>Looking for the failure in the policy.</b> The validation action is ALERT. The drop comes from the default action, because the <code>pass</code> rule doesn't match.</li>
+<li><b>Trusting tests that "sometimes work".</b> The resolution pool is shared per AZ. Another client that resolves the name in that AZ makes the test pass.</li>
+<li><b>Adding an endpoint in every AZ.</b> It doesn't change the zone that validation uses.</li>
+<li><b>Reading <code>DnsAzUnavailableFlows</code> as the signal.</b> It is 0: the zone is supported. Compare <code>DnsResolvedFlows</code> and <code>DnsUnresolvedFlows</code> between endpoints.</li>
+</ul>
+<p class="exp">Docs: <i>How resolved IP validation works</i> · <i>Recommendations for configuring resolved IP validation</i> · <i>Monitoring and troubleshooting resolved IP validation</i> · <i>Transit gateway-attached firewalls</i> (docs.aws.amazon.com/network-firewall).</p>
+</main>
+<script>
+const st={path:'peer',dst:'3',ep:'2'};
+document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{st[b.dataset.g]=b.dataset.v;document.querySelectorAll(`[data-g="${b.dataset.g}"]`).forEach(o=>o.setAttribute('aria-pressed',o===b));sim()});
+['r2','r3'].forEach(i=>document.getElementById(i).onchange=sim);
+function sim(){
+ const dst=st.dst,ep=dst==='1'?st.ep:dst;document.getElementById('epc').style.display=dst==='1'?'flex':'none';
+ const vz=st.path==='peer'?ep:'2';
+ const pool={'2':document.getElementById('r2').checked,'3':document.getElementById('r3').checked,'1':false};
+ const ok=pool[vz];
+ const nodes=st.path!=='direct'?['Client az2','TGW clients','Peering','Firewall TGW',`Endpoint az${ep}`,`Server az${dst}`]:['Client az2','Firewall TGW (VPC attachment)',`Endpoint az${ep}`,`Server az${dst}`];
+ const epi=nodes.length-2;
+ document.getElementById('pth').innerHTML=nodes.map((n,i)=>`<span class="n ${i===epi?(ok?'hot':'dead'):''}">${n}</span>`).join('<span class="a">→</span>');
+ const o=document.getElementById('out');
+ o.textContent=ok?'✔ TLS passes: the pass rule matches':'✘ ClientHello dropped: the pass rule doesn\'t match → drop_established_app_layer_to_server';o.className='out '+(ok?'ok':'bad');
+ document.getElementById('why').textContent=`Validates against the az${vz} resolutions (${st.path==='peer'?'endpoint AZ, as in the field (confirmed defect, not reproduced in two labs)':st.path==='peerlab'?'client AZ, observed in the lab through the peering':'client AZ, per the documentation and the lab'}). `+(pool[vz]?`app.example.com was resolved in az${vz}.`:`app.example.com was not resolved in az${vz}.`)+(dst==='1'&&st.path==='peer'?' The destination is in az1, with no endpoint: the flow goes to az2 or az3 (~50%).':'');
+}
+sim();
+const DAYS=['day 1','day 2','day 3','day 4','day 5','day 6','day 7'];
+const M={b:{r:[77,77,68,72,74,76,67],u:[3,8,6,5,5,8,4]},c:{r:[1,3,75,0,5,3,6],u:[81,65,4,76,69,68,84]}};
+const svg=document.getElementById('svg'),tip=document.getElementById('tip'),W=700,H=240,L=40,R=10,T=12,B=30,MX=90;
+let e='b';
+function draw(){const d=M[e],gw=(W-L-R)/7,bw=Math.min(22,gw/2-6);let h='';
+ [0,30,60,90].forEach(v=>{const y=T+(1-v/MX)*(H-T-B);h+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--gr)"/><text x="${L-6}" y="${y+4}" font-size="11" text-anchor="end" fill="var(--t2)">${v}</text>`});
+ DAYS.forEach((t,i)=>{const cx=L+gw*i+gw/2;
+  [['r','var(--s1)',-1],['u','var(--s2c)',1]].forEach(([k,c,s])=>{const v=d[k][i],y=T+(1-v/MX)*(H-T-B),x=cx+(s<0?-bw-1:1);
+   h+=`<path d="M${x},${H-B} V${y+4} q0,-4 4,-4 h${bw-8} q4,0 4,4 V${H-B} Z" fill="${c}"/>`});
+  h+=`<text x="${cx}" y="${H-10}" font-size="11" text-anchor="middle" fill="var(--t2)">${t}</text>`;
+  h+=`<rect x="${L+gw*i}" y="${T}" width="${gw}" height="${H-T-B}" fill="transparent" data-i="${i}" class="hb"/>`});
+ svg.innerHTML=h;
+ svg.querySelectorAll('.hb').forEach(r=>{r.onmousemove=ev=>{const i=+r.dataset.i,bb=svg.getBoundingClientRect();tip.innerHTML=`<b>${DAYS[i]} · endpoint ${e==='b'?'az2':'az3'}</b><br>Resolved: ${d.r[i]}<br>Unresolved: ${d.u[i]}`;tip.style.display='block';const x=ev.clientX-bb.left;tip.style.left=(x>bb.width*.6?x-150:x+12)+'px';tip.style.top='10px'};r.onmouseleave=()=>tip.style.display='none'});
+ document.getElementById('tbl').innerHTML='<tr><th>Day</th><th>Resolved</th><th>Unresolved</th></tr>'+DAYS.map((t,i)=>`<tr><td>${t}</td><td>${d.r[i]}</td><td>${d.u[i]}</td></tr>`).join('');}
+document.querySelectorAll('#epsel button').forEach(b=>b.onclick=()=>{e=b.dataset.e;document.querySelectorAll('#epsel button').forEach(o=>o.setAttribute('aria-pressed',o===b));draw()});
+draw();
+document.querySelectorAll('.copy').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.nextElementSibling.innerText).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)})});
+</script></body></html>

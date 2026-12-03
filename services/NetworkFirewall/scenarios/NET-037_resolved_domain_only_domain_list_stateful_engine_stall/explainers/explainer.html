@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NET-037 · A resolved-domain-only domain list stalls the stateful engine</title>
+<style>
+:root{color-scheme:light;--bg:#fcfcfb;--s2:#f1f0ec;--tx:#0b0b0b;--t2:#52514e;--mu:#8a8984;--gr:#e4e3de;--acc:#2a78d6;--ok:#008300;--bad:#c62f2f;--wn:#b26b00;--code:#f1f0ec}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1a1a19;--s2:#242422;--tx:#f0efec;--t2:#c3c2b7;--mu:#8f8e86;--gr:#33332f;--acc:#3987e5;--ok:#0ca30c;--bad:#e66767;--wn:#e0a030;--code:#242422}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:800px;margin:0 auto;padding:32px 20px 80px}h1{font-size:1.6rem;line-height:1.25;margin:0 0 8px}
+h2{font-size:1.22rem;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--gr)}h3{font-size:1.03rem;margin:20px 0 6px}
+.lead{color:var(--t2);font-size:1.04rem}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.87em}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:.8rem;line-height:1.45;margin:0;white-space:pre}
+nav{font-size:.9rem;color:var(--t2)}nav a{color:inherit;margin-right:10px}
+.card{background:var(--s2);border-radius:10px;padding:14px 16px;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:.86rem;margin:8px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--gr);vertical-align:top}th{color:var(--t2);font-weight:600}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.wn{color:var(--wn)}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.ctrl button{font:inherit;font-size:.84rem;border:1px solid var(--gr);background:var(--bg);color:var(--tx);border-radius:8px;padding:5px 10px;cursor:pointer}
+.ctrl button[aria-pressed=true]{border-color:var(--acc);outline:2px solid var(--acc)}
+label.sl{display:block;font-size:.88rem;margin:8px 0}label.sl input{width:100%}
+.bar{position:relative;height:26px;background:var(--bg);border:1px solid var(--gr);border-radius:6px;overflow:hidden;margin:10px 0}.bar i{position:absolute;left:0;top:0;bottom:0;transition:width .3s}.bar span{position:relative;padding:0 8px;font-size:.82rem;line-height:26px;font-weight:600}
+.out{font-weight:600}.exp{font-size:.85rem;color:var(--t2);margin-top:6px}
+.pipe{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;font-size:.85rem}.pipe .n{border:1px solid var(--gr);border-radius:8px;padding:6px 10px;background:var(--bg);transition:border-color .3s,background .3s}
+.pipe .n.hot{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}.pipe .a{color:var(--mu)}
+.step{border-left:3px solid var(--acc);padding-left:12px;margin:16px 0}.step .h{font-weight:600}
+.copy{float:right;font-size:.74rem;border:1px solid var(--gr);background:var(--bg);color:var(--tx);border-radius:6px;padding:2px 8px;cursor:pointer;margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<p class="lead" style="margin:0 0 4px;font-size:.85rem">NET-037 · AWS Network Firewall · domain list with only <code>AWS_ROUTE_53_RESOLVED_DOMAIN</code> · stateful engine</p>
+<h1>Why a resolved-domain-only domain list stalls the stateful engine</h1>
+<p class="lead">No rule dropped any traffic. With 223 domains as resolved-domain only, every packet of every non-matching flow triggers one lookup per domain, and the "not resolved" result isn't reused. The stateful engine stops reading packets, and all egress stops, including NTP and Kafka.</p>
+<nav><a href="#what">What happened</a><a href="#why">Why</a><a href="#sim">Simulator</a><a href="#fix">The fix</a><a href="#tl">Timeline</a><a href="#cli">Replicate (CLI)</a><a href="#err">Common mistakes</a></nav>
+
+<h2 id="what">1. What happened</h2>
+<ul>
+<li><b>No rule drops.</b> <code>DroppedPackets</code> stayed at 0 in both AZs.</li>
+<li><b>The stateful engine stopped reading packets</b> for about 3 minutes in both AZs, while the stateless engine kept receiving them.</li>
+<li><b>Clients saw only SYNs with no answer:</b> no SYN-ACK, no RST. Flows per minute went from about 5,000 to 77,000.</li>
+<li><b>On recovery,</b> after the rollback, <code>StreamExceptionPolicyPackets</code> spiked: flows came back without state.</li>
+</ul>
+<div class="pipe"><span class="n">Workloads</span><span class="a">→</span><span class="n">Endpoint</span><span class="a">→</span><span class="n">Stateless engine</span><span class="a">→</span><span class="n" id="qn">Queue</span><span class="a">→</span><span class="n" id="sn">Stateful engine</span><span class="a">→</span><span class="n">NAT gateway</span></div>
+
+<h2 id="why">2. Why it happens</h2>
+<table>
+<tr><th></th><th><code>HTTP_HOST</code> / <code>TLS_SNI</code> (or combined)</th><th>Only <code>AWS_ROUTE_53_RESOLVED_DOMAIN</code></th></tr>
+<tr><td>Generated rules</td><td>TLS / HTTP rules</td><td><b>IP-layer</b> rules, one per domain, every protocol</td></tr>
+<tr><td>When they are evaluated</td><td>Once per connection: ClientHello or HTTP request</td><td><b>Every packet</b> of every flow without a verdict</td></tr>
+<tr><td>Cost for a non-matching destination</td><td>Up to N checks, once</td><td>Up to <b>N lookups per packet</b>, and the negative result isn't reused</td></tr>
+</table>
+<ol>
+<li><b>Each domain is a separate lookup</b> against the Route 53 resolution data, and the engine waits for each answer.</li>
+<li><b>Nothing ends the evaluation.</b> The only default action is an alert, so non-matching flows never get a final verdict.</li>
+<li><b>The engine is shared.</b> When it saturates, every flow stops, including the ones that other rule groups allow.</li>
+</ol>
+
+<h2 id="sim">3. Cost simulator (illustrative)</h2>
+<p>Lookups per second for each model. This is <b>not</b> the engine's real capacity, which isn't public: it shows how the cost scales.</p>
+<div class="card">
+<div class="ctrl" id="md"><button data-m="sa" aria-pressed="true">Resolved-domain only</button><button data-m="comb" aria-pressed="false">Combined with SNI/Host</button><button data-m="fix" aria-pressed="false">Resolved-domain only, with the fix</button></div>
+<label class="sl">Domains: <b id="nv"></b><input id="n" type="range" min="1" max="300" value="223"></label>
+<label class="sl">Packets per second per AZ: <b id="pv"></b><input id="p" type="range" min="1000" max="50000" step="1000" value="15000"></label>
+<label class="sl">New connections per second: <b id="cv"></b><input id="c" type="range" min="10" max="2000" step="10" value="300"></label>
+<label class="sl">% of packets to destinations that match no domain: <b id="uv"></b> %<input id="u" type="range" min="0" max="100" value="40"></label>
+<div class="bar"><i id="b"></i><span id="bt"></span></div>
+<div class="out" id="out"></div><div class="exp" id="det"></div>
+</div>
+
+<h2 id="fix">4. The service-side fix (in deployment)</h2>
+<table>
+<tr><th></th><th>Before</th><th>With the fix</th></tr>
+<tr><td>Destination doesn't match a rule's domain</td><td>One lookup per rule, per packet</td><td><b>One</b> lookup returns all resolved domains for that IP</td></tr>
+<tr><td>Result</td><td>Not reused</td><td>Cached for a short window; the other rules are answered locally</td></tr>
+<tr><td>Cost growth</td><td>Domains × packets</td><td>About one lookup per destination IP per window</td></tr>
+</table>
+<p>Until the fix reaches your Region, use <code>[AWS_ROUTE_53_RESOLVED_DOMAIN, HTTP_HOST, TLS_SNI]</code>, or scoped Suricata rules for protocols without SNI or Host.</p>
+
+<h2 id="tl">5. Timeline (field case, relative)</h2>
+<table>
+<tr><td>Day 1</td><td><code>[RESOLVED, HTTP_HOST, TLS_SNI]</code> × 223 (capacity 447)</td><td class="ok">no impact</td></tr>
+<tr><td>Day 1</td><td>Resolved-only × 223 for 65 s</td><td class="wn">traffic dip</td></tr>
+<tr><td>Day 2</td><td>Resolved-only × 223 (capacity 223)</td><td class="bad">full stall, both AZs, ~4 min</td></tr>
+<tr><td>Day 2</td><td>Resolved-only × 1, separate rule group</td><td class="ok">no stall</td></tr>
+</table>
+
+<h2 id="cli">6. How to replicate it (CLI-first)</h2>
+<p>⚠️ Lab account only. You need sustained load from several clients; a single probe won't stall the engine.</p>
+<div class="step"><div class="h">1. Create the domain list with SNI/Host</div><button class="copy">Copy</button><pre>aws network-firewall create-rule-group --rule-group-name rg-domains --type STATEFUL --capacity 500 \
+  --rule-group '{"RulesSource":{"RulesSourceList":{"Targets":[".example.com"],"TargetTypes":["HTTP_HOST","TLS_SNI"],"GeneratedRulesType":"ALLOWLIST"}}}'</pre></div>
+<div class="step"><div class="h">2. Generate load and watch the engine</div><button class="copy">Copy</button><pre>for E in Stateful Stateless; do
+  aws cloudwatch get-metric-statistics --namespace AWS/NetworkFirewall --metric-name ReceivedPackets \
+    --dimensions Name=FirewallName,Value=&lt;fw&gt; Name=AvailabilityZone,Value=&lt;az&gt; Name=Engine,Value=$E \
+    --start-time &lt;t0&gt; --end-time &lt;t1&gt; --period 60 --statistics Sum --output table; done</pre></div>
+<div class="step"><div class="h">3. Break it: switch to resolved-domain only (1, 50, 223 domains)</div><button class="copy">Copy</button><pre>aws network-firewall update-rule-group --rule-group-name rg-domains --type STATEFUL \
+  --update-token "$(aws network-firewall describe-rule-group --rule-group-name rg-domains --type STATEFUL --query UpdateToken --output text)" \
+  --rule-group '{"RulesSource":{"RulesSourceList":{"Targets":[...],"TargetTypes":["AWS_ROUTE_53_RESOLVED_DOMAIN"],"GeneratedRulesType":"ALLOWLIST"}}}'</pre><p class="exp">Expected at scale: Stateful <code>ReceivedPackets</code> drops to 0, Stateless stays high, <code>DroppedPackets</code> stays 0. 📸 Checkpoint.</p></div>
+<div class="step"><div class="h">4. Fix: combined target types</div><button class="copy">Copy</button><pre>... "TargetTypes":["AWS_ROUTE_53_RESOLVED_DOMAIN","HTTP_HOST","TLS_SNI"] ...</pre><p class="exp">Expected: no stall. 📸 Checkpoint.</p></div>
+
+<h2 id="err">7. Common mistakes</h2>
+<ul>
+<li><b>Looking for the rule that dropped the traffic.</b> There isn't one. Compare Stateful and Stateless <code>ReceivedPackets</code>.</li>
+<li><b>Trusting "additive".</b> The list blocks nothing, but it never ends the evaluation either.</li>
+<li><b>Blaming the NTP or Kafka rules.</b> They failed because the engine is shared.</li>
+<li><b>Thinking in "domain limits".</b> The cost is domains × packets. One domain is fine; 50 already degrade.</li>
+</ul>
+</main>
+<script>
+let m='sa';const $=id=>document.getElementById(id);const fmt=x=>Math.round(x).toLocaleString('en');
+function calc(){const N=+$('n').value,P=+$('p').value,C=+$('c').value,U=+$('u').value/100;
+ $('nv').textContent=N;$('pv').textContent=fmt(P);$('cv').textContent=fmt(C);$('uv').textContent=Math.round(U*100);
+ const q=m==='sa'?P*U*N+C*(1-U)*N/2:m==='fix'?C:C*N/2;const pct=Math.min(100,q/500000*100);
+ $('b').style.width=pct+'%';$('b').style.background=pct>=100?'var(--bad)':pct>60?'var(--wn)':'color-mix(in srgb,var(--ok) 40%,transparent)';
+ $('bt').textContent=fmt(q)+' lookups/s';const o=$('out');
+ o.textContent=pct>=100?'✘ Above the illustrative threshold: the engine stops reading and the queue builds':pct>60?'⚠ Near the threshold: latency and timeouts':'✔ Below the threshold';o.className='out '+(pct>=100?'bad':pct>60?'wn':'ok');
+ $('det').textContent=m==='sa'?`Non-matching packets: ${fmt(P*U)}/s × ${N} domains = ${fmt(P*U*N)} lookups/s. This term dominates.`:m==='fix'?`At most one lookup per new destination IP (≈ ${fmt(C)}/s); the other rules are answered from cache.`:`Only the ${fmt(C)} new TLS/HTTP connections per second are evaluated, once each.`;
+ $('sn').className='n'+(pct>=100?' hot':'');$('qn').className='n'+(pct>=100?' hot':'')}
+document.querySelectorAll('#md button').forEach(b=>b.onclick=()=>{m=b.dataset.m;document.querySelectorAll('#md button').forEach(o=>o.setAttribute('aria-pressed',o===b));calc()});
+['n','p','c','u'].forEach(i=>$(i).oninput=calc);calc();
+document.querySelectorAll('.copy').forEach(b=>b.onclick=()=>navigator.clipboard.writeText(b.nextElementSibling.innerText).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)}));
+</script></body></html>

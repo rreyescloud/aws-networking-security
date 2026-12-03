@@ -36,6 +36,7 @@ Key highlights:
 - **[NET-002](scenarios/NET-002_r53_query_logging/)** — Resolver query logging, four recurring problem categories · General · *Case analysis*
 - **[NET-008](scenarios/NET-008_global_resolver_troubleshooting/)** — Global Resolver failure modes · General · *Case analysis*
 - **[NET-009](scenarios/NET-009_eks_zonal_shift_recovery_delay/)** — EKS zonal shift recovery delay after expiry · Financial Services · *Case analysis*
+- **[NET-030](scenarios/NET-030_intermittent_dns_failures_fail_closed_firewall_linklocal_limit/)** — Intermittent per-host DNS outages: link-local pps limit vs fail-closed DNS Firewall · Technology · *Case analysis*
 
 ## Industries Served
 

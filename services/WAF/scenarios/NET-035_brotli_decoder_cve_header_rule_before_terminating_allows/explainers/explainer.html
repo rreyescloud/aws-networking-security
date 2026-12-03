@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NET-035 · AWS WAF against CVE-2026-111497 (Brotli)</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1f;--mut:#5f6368;--card:#f1efe9;--bd:#dedad0;--acc:#2f6fde;--ok:#1e8e3e;--bad:#c5221f;--warn:#b06000;--code:#ecebe5}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e6e1;--mut:#a3a3a3;--card:#202227;--bd:#33363c;--acc:#7aa7ff;--ok:#5bd37a;--bad:#ff7a70;--warn:#f0b450;--code:#262930}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:28px;line-height:1.2;margin:4px 0 10px}h2{font-size:21px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--bd)}h3{font-size:17px;margin:22px 0 6px}
+.kicker{color:var(--mut);font-size:13px}.lead{color:var(--mut);font-size:17px}
+nav a{color:var(--acc);margin-right:12px;font-size:14px}
+.box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px 16px;margin:14px 0}
+.warn{border-left:4px solid var(--warn)}.q{border-left:4px solid var(--acc)}.ans{border-left:4px solid var(--ok)}
+code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px}
+code{background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);padding:12px;border-radius:8px;overflow:auto;margin:8px 0;white-space:pre}
+table{width:100%;border-collapse:collapse;font-size:14.5px;margin:10px 0}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:top}th{color:var(--mut);font-weight:600}
+.yes{color:var(--ok);font-weight:600}.no{color:var(--bad);font-weight:600}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;margin:12px 0}
+.flow span{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:6px 9px}.flow b{color:var(--mut)}
+.sim label{display:block;font-size:14px;margin:8px 0 3px;color:var(--mut)}
+.sim select{font:inherit;padding:5px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.trace{list-style:none;padding:0;margin:12px 0}.trace li{padding:6px 10px;border-radius:6px;margin:3px 0;border:1px solid var(--bd);font-size:14px;opacity:0;transform:translateX(-6px);animation:in .25s forwards}
+.trace li.skip{opacity:.45!important}.trace li.m-allow{border-color:var(--ok)}.trace li.m-block{border-color:var(--bad)}.trace li.m-count{border-color:var(--warn)}
+@keyframes in{to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.trace li{animation:none;opacity:1;transform:none}}
+.result{font-weight:600;padding:10px 12px;border-radius:8px;border:2px solid var(--bd)}.result.bad{border-color:var(--bad)}.result.ok{border-color:var(--ok)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px 14px;margin:12px 0}
+.card h4{margin:0 0 4px;font-size:15px}.card .goal{margin:0 0 6px}
+.card .exp{font-size:13.5px;color:var(--mut)}
+.copy{float:right;font-size:12px;padding:3px 8px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
+.snap{color:var(--warn);font-weight:600}
+abbr{text-decoration:underline dotted;cursor:help}
+</style>
+</head>
+<body>
+<main>
+<div class="kicker">NET-035 · AWS WAF · CloudFront · CVE-2026-111497</div>
+<h1>AWS WAF against a malicious Brotli request body</h1>
+<p class="lead">The customer asks which AWS WAF rules protect an application affected by a Brotli decoder flaw. AWS WAF cannot read the compressed body. It can only block the header that announces it, and the rule must come before the terminating Allow rules.</p>
+<div class="box warn">Sanitized scenario. Hostnames, IPs and IDs are placeholders (<code>example.com</code>, <code>203.0.113.0/24</code>, <code>111122223333</code>).</div>
+<nav><a href="#case">The case</a><a href="#how">How it works</a><a href="#q1">Question 1</a><a href="#q2">Question 2</a><a href="#sim">Simulator</a><a href="#validate">What to validate</a><a href="#replicate">Replicate it</a><a href="#mistakes">Common mistakes</a></nav>
+
+<h2 id="case">What the customer asks</h2>
+<p>An IT services provider runs an enterprise asset management application on a Kubernetes platform. The application vendor lists the deployed version as affected by CVE-2026-111497 (CVSS 9.8). The affected component is the Brotli decoder used by Node.js 24.</p>
+<div class="box q"><b>Question 1.</b> Which AWS WAF rules or configuration does AWS recommend to protect the application?</div>
+<div class="box q"><b>Question 2.</b> Do AWS Managed Rule Groups detect or block exploitation attempts?</div>
+<h3>Customer architecture</h3>
+<div class="flow"><span>Internet</span><b>→</b><span>CloudFront ×2 + <abbr title="Web access control list: ordered set of AWS WAF rules">web ACL</abbr></span><b>→</b><span>VPC Origin (https-only)</span><b>→</b><span>Internal NLB</span><b>→</b><span>Kubernetes ingress</span><b>→</b><span>Node.js 24 pod</span></div>
+<p>The NLB is internal. The CloudFront edge is the only entry point from the internet. So all traffic passes through the web ACL.</p>
+<table>
+<tr><th>Priority</th><th>Rule</th><th>Action</th></tr>
+<tr><td>1–6</td><td>6 Allow rules by <code>uriPath</code> prefix, <code>host</code> or IP set (API, config, pentest IPs, attachments, integrations, legacy web services)</td><td><b>Allow</b> (terminating)</td></tr>
+<tr><td>7–11</td><td>CommonRuleSet, KnownBadInputsRuleSet, SQLiRuleSet, LinuxRuleSet, AmazonIpReputationList</td><td>Managed, Block</td></tr>
+<tr><td>—</td><td>Shield Advanced automatic application layer mitigation group</td><td>Managed</td></tr>
+<tr><td>Default</td><td>—</td><td>Allow</td></tr>
+</table>
+
+<h2 id="how">How the flaw works</h2>
+<h3>What it is</h3>
+<p>Brotli is a compression format (RFC 7932). Versions 1.0.3 to 1.2.0 of the C decoder have an <abbr title="A write past the end of a memory buffer">out-of-bounds write</abbr> in <code>c/dec/decode.c</code>. A crafted stream can leak memory, crash the process or run code. Fixed versions are 1.0.10, 1.1.1 and 1.2.1.</p>
+<h3>How the attack arrives</h3>
+<ol>
+<li>The attacker sends a POST with the header <code>Content-Encoding: br</code> and a crafted Brotli body.</li>
+<li>CloudFront terminates TLS and passes the decrypted request to AWS WAF.</li>
+<li>AWS WAF evaluates rules in priority order. It does not decompress the body.</li>
+<li>CloudFront forwards the request to the origin. The origin request policy is AllViewer and <code>compress=false</code>, so the header and the body arrive unchanged.</li>
+<li>The Node.js server reads <code>Content-Encoding: br</code> and passes the body to the decoder. The flaw triggers here.</li>
+</ol>
+<h3>Why AWS WAF cannot use a signature</h3>
+<table>
+<tr><th>Request component</th><th>What WAF sees</th><th>Identifies the attack?</th></tr>
+<tr><td><code>method</code>, <code>uriPath</code></td><td>POST to a legitimate API path</td><td class="no">No</td></tr>
+<tr><td><code>content-type</code></td><td>Whatever the client chooses</td><td class="no">No</td></tr>
+<tr><td><code>content-length</code></td><td>Any size</td><td class="no">No</td></tr>
+<tr><td><code>body</code></td><td>Compressed bytes. No text transformation decompresses Brotli.</td><td class="no">No</td></tr>
+<tr><td><code>jsonBody</code></td><td>Invalid JSON → <code>invalidFallbackBehavior</code></td><td>Secondary signal only</td></tr>
+<tr><td><code>content-encoding</code></td><td><code>br</code> in clear text</td><td class="yes">Yes</td></tr>
+</table>
+<p>Browsers never compress request bodies. So <code>Content-Encoding: br</code> on a request comes from a programmatic client: an integration or an attacker.</p>
+
+<h2 id="q1">Question 1 — Which rules to recommend</h2>
+<div class="box ans"><p><b>Short answer.</b> A custom rule that blocks requests whose <code>Content-Encoding</code> contains <code>br</code>. It goes at priority 0, before the Allow rules. It is a temporary mitigation: the fix is the vendor patch.</p></div>
+<ol>
+<li>Create the rule at priority 0. Allow rules 1–6 are terminating: a rule at priority 12 would never see those paths.</li>
+<li>Start in <code>Count</code>. Check WAF logs to confirm that no integration sends Brotli bodies.</li>
+<li>Change the action to <code>Block</code>.</li>
+<li>Do not block <code>Accept-Encoding: br</code>. That header asks for a compressed response: the server compresses, it does not decompress.</li>
+</ol>
+<pre>{
+  "Name": "block-brotli-request-body",
+  "Priority": 0,
+  "Action": { "Count": {} },
+  "Statement": {
+    "ByteMatchStatement": {
+      "FieldToMatch": { "SingleHeader": { "Name": "content-encoding" } },
+      "PositionalConstraint": "CONTAINS",
+      "SearchString": "br",
+      "TextTransformations": [ { "Priority": 0, "Type": "LOWERCASE" } ]
+    }
+  },
+  "VisibilityConfig": {
+    "SampledRequestsEnabled": true,
+    "CloudWatchMetricsEnabled": true,
+    "MetricName": "block-brotli-request-body"
+  }
+}</pre>
+<p>Stricter variant: if the application accepts no compressed request bodies, block any <code>Content-Encoding</code> value on requests (<code>SizeConstraintStatement</code> on the header, size &gt; 0).</p>
+
+<h2 id="q2">Question 2 — Managed rule groups</h2>
+<div class="box ans"><p><b>Short answer.</b> No AWS Managed Rule Group targets this CVE. Managed rules match text patterns (XSS, SQLi, LFI, Log4J, Java deserialization). A Brotli stream has no stable text pattern.</p></div>
+<ul>
+<li>The 5 groups the customer already runs stay useful, but they do not cover this flaw.</li>
+<li>In this web ACL, requests that match Allow rules 1–6 never reach the managed rule groups.</li>
+<li>Check the <a href="https://docs.aws.amazon.com/waf/latest/developerguide/aws-managed-rule-groups-changelog.html">AWS Managed Rules changelog</a>. Any new rule is announced there.</li>
+</ul>
+
+<h2 id="sim">Simulator — which rule decides</h2>
+<p>Pick the request and the position of the new rule. The simulator walks the web ACL in priority order.</p>
+<div class="box sim">
+<div class="grid">
+<div><label for="path">Path</label><select id="path"><option value="api">/app/api/… (Allow 1)</option><option value="legacy">/legacy-ws/… (Allow 6)</option><option value="ui">/app/ui/… (no Allow)</option></select></div>
+<div><label for="enc">Content-Encoding</label><select id="enc"><option value="">(none)</option><option>gzip</option><option selected>br</option><option>gzip, br</option><option>BR</option></select></div>
+<div><label for="pos">New rule</label><select id="pos"><option value="none">Does not exist</option><option value="0" selected>Priority 0</option><option value="12">Priority 12</option></select></div>
+<div><label for="act">New rule action</label><select id="act"><option>Count</option><option selected>Block</option></select></div>
+</div>
+<ol class="trace" id="trace"></ol>
+<div class="result" id="res"></div>
+</div>
+
+<h2 id="validate">What to validate</h2>
+<ol>
+<li>Read the web ACL rule order. Confirm that the Allow rules come before the managed rules.
+<pre>aws wafv2 get-web-acl --scope CLOUDFRONT --region us-east-1 --name &lt;web-acl&gt; --id &lt;id&gt; \
+  --query 'WebACL.Rules[].{p:Priority,n:Name,allow:Action.Allow!=null}' --output table</pre></li>
+<li>Confirm that CloudFront is the only entry point. The origin is a VPC Origin with an internal NLB.
+<pre>aws cloudfront get-vpc-origin --id &lt;vpc-origin-id&gt; \
+  --query 'VpcOrigin.VpcOriginEndpointConfig.{proto:OriginProtocolPolicy,https:HTTPSPort}'</pre></li>
+<li>With the rule in Count, look for legitimate Brotli requests in the WAF logs (CloudWatch Logs Insights):
+<pre>fields @timestamp, httpRequest.uri, httpRequest.clientIp
+| filter @message like /block-brotli-request-body/
+| stats count(*) by httpRequest.uri, httpRequest.clientIp</pre></li>
+<li>If the result stays empty for a few days of normal traffic, change the action to Block.</li>
+</ol>
+
+<h2 id="replicate">How to replicate it (CLI-first)</h2>
+<div class="box warn">⚠️ Lab account only. The lab uses an ALB and a Lambda (REGIONAL scope) instead of CloudFront: the AWS WAF evaluation order is the same. The body is normal JSON compressed with Brotli, with no exploit.</div>
+<div class="card"><button class="copy">Copy</button><h4>0 · Variables</h4><p class="goal">Set the Region and the lab subnets.</p>
+<pre>export AWS_REGION=us-east-1 PROFILE=lab
+export VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text --profile $PROFILE)
+export SUBNETS=$(aws ec2 describe-subnets --filters Name=vpc-id,Values=$VPC --query 'Subnets[0:2].SubnetId' --output text --profile $PROFILE)
+export ACCT=$(aws sts get-caller-identity --query Account --output text --profile $PROFILE)</pre>
+<p class="exp">Expected output: <code>echo $SUBNETS</code> shows two subnet IDs.</p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>1 · Build: Lambda that echoes the request</h4><p class="goal">Create a Lambda that returns the Content-Encoding value and the body length.</p>
+<pre>cat &gt; echo.py &lt;&lt;'EOF'
+import json
+def handler(e, c):
+    h = e.get("headers", {})
+    return {"statusCode": 200, "headers": {"content-type": "application/json"},
+            "body": json.dumps({"path": e.get("path"), "content_encoding": h.get("content-encoding"),
+                                "body_len": len(e.get("body") or "")})}
+EOF
+zip -q echo.zip echo.py
+aws iam create-role --role-name net035-echo --profile $PROFILE \
+  --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+aws iam attach-role-policy --role-name net035-echo --profile $PROFILE \
+  --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+sleep 10
+aws lambda create-function --function-name net035-echo --runtime python3.12 --handler echo.handler \
+  --zip-file fileb://echo.zip --role arn:aws:iam::$ACCT:role/net035-echo --profile $PROFILE \
+  --query 'FunctionArn' --output text</pre>
+<p class="exp">Expected output: the function ARN.</p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>2 · Build: ALB with the Lambda as target</h4><p class="goal">Create a lab ALB with an HTTP :80 listener, open to your IP only.</p>
+<pre>SG=$(aws ec2 create-security-group --group-name net035-alb --description net035 --vpc-id $VPC --query GroupId --output text --profile $PROFILE)
+MYIP=$(curl -s https://checkip.amazonaws.com)
+aws ec2 authorize-security-group-ingress --group-id $SG --protocol tcp --port 80 --cidr $MYIP/32 --profile $PROFILE
+ALB=$(aws elbv2 create-load-balancer --name net035-alb --subnets $SUBNETS --security-groups $SG \
+  --query 'LoadBalancers[0].LoadBalancerArn' --output text --profile $PROFILE)
+TG=$(aws elbv2 create-target-group --name net035-tg --target-type lambda \
+  --query 'TargetGroups[0].TargetGroupArn' --output text --profile $PROFILE)
+aws lambda add-permission --function-name net035-echo --statement-id alb --action lambda:InvokeFunction \
+  --principal elasticloadbalancing.amazonaws.com --source-arn $TG --profile $PROFILE
+aws elbv2 register-targets --target-group-arn $TG --targets Id=$(aws lambda get-function --function-name net035-echo --query Configuration.FunctionArn --output text --profile $PROFILE) --profile $PROFILE
+aws elbv2 create-listener --load-balancer-arn $ALB --protocol HTTP --port 80 \
+  --default-actions Type=forward,TargetGroupArn=$TG --profile $PROFILE
+DNS=$(aws elbv2 describe-load-balancers --load-balancer-arns $ALB --query 'LoadBalancers[0].DNSName' --output text --profile $PROFILE)</pre>
+<p class="exp">Expected output: <code>curl http://$DNS/</code> returns JSON with <code>"content_encoding": null</code>.</p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>3 · Build: web ACL with the customer rule order</h4><p class="goal">Create the web ACL with a prefix Allow rule at priority 1 and CommonRuleSet at priority 7.</p>
+<pre>cat &gt; rules-v1.json &lt;&lt;'EOF'
+[
+ {"Name":"allow-api-prefix","Priority":1,"Action":{"Allow":{}},
+  "Statement":{"ByteMatchStatement":{"FieldToMatch":{"UriPath":{}},"PositionalConstraint":"STARTS_WITH",
+   "SearchString":"/api/","TextTransformations":[{"Priority":0,"Type":"NONE"}]}},
+  "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"allow-api-prefix"}},
+ {"Name":"aws-common","Priority":7,"OverrideAction":{"None":{}},
+  "Statement":{"ManagedRuleGroupStatement":{"VendorName":"AWS","Name":"AWSManagedRulesCommonRuleSet"}},
+  "VisibilityConfig":{"SampledRequestsEnabled":true,"CloudWatchMetricsEnabled":true,"MetricName":"aws-common"}}
+]
+EOF
+ACL=$(aws wafv2 create-web-acl --name net035-acl --scope REGIONAL --default-action Allow={} \
+  --rules file://rules-v1.json --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=net035-acl \
+  --query 'Summary.ARN' --output text --profile $PROFILE)
+aws wafv2 associate-web-acl --web-acl-arn $ACL --resource-arn $ALB --profile $PROFILE</pre>
+<p class="exp">Expected output: no errors. The association takes a few seconds to apply.</p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>4 · Break: Brotli body on the Allow path</h4><p class="goal">Send a Brotli body to <code>/api/</code>. The Allow rule lets it through and the Lambda receives it.</p>
+<pre>brew list brotli &gt;/dev/null 2&gt;&amp;1 || brew install brotli
+printf '{"asset":"pump-01"}' | brotli -c &gt; body.br
+curl -s -X POST "http://$DNS/api/asset" -H 'Content-Type: application/json' \
+  -H 'Content-Encoding: br' --data-binary @body.br</pre>
+<p class="exp">Expected output: <code>"content_encoding": "br"</code> and a <code>body_len</code> greater than 0. The body reached the backend.</p>
+<p class="snap">📸 Checkpoint: symptom reproduced. AWS WAF console → net035-acl → Sampled requests. <code>screencapture -iW lab/evidence/01-allow-terminates.png</code></p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>5 · Verify: which rule terminated</h4><p class="goal">Confirm that the Allow rule ended the evaluation.</p>
+<pre>aws wafv2 get-sampled-requests --web-acl-arn $ACL --rule-metric-name allow-api-prefix --scope REGIONAL \
+  --time-window StartTime=$(date -u -v-15M +%s),EndTime=$(date -u +%s) --max-items 10 --profile $PROFILE \
+  --query 'SampledRequests[].{uri:Request.URI,action:Action,rule:RuleNameWithinRuleGroup}' --output table</pre>
+<p class="exp">Expected output: <code>/api/asset</code> with action <code>ALLOW</code>.</p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>6 · Fix: header rule at priority 0, Count</h4><p class="goal">Add the header rule before the Allow rule, in Count.</p>
+<pre>python3 - &lt;&lt;'EOF'
+import json
+r = json.load(open("rules-v1.json"))
+new = {"Name":"block-brotli-request-body","Priority":0,"Action":{"Count":{}},
+ "Statement":{"ByteMatchStatement":{"FieldToMatch":{"SingleHeader":{"Name":"content-encoding"}},
+  "PositionalConstraint":"CONTAINS","SearchString":"br","TextTransformations":[{"Priority":0,"Type":"LOWERCASE"}]}},
+ "VisibilityConfig":{"SampledRequestsEnabled":True,"CloudWatchMetricsEnabled":True,"MetricName":"block-brotli-request-body"}}
+json.dump([new] + r, open("rules-v2.json", "w"))
+new["Action"] = {"Block":{}}
+json.dump([new] + r, open("rules-v3.json", "w"))
+EOF
+upd(){ ID=$(echo $ACL | awk -F/ '{print $NF}')
+  LOCK=$(aws wafv2 get-web-acl --name net035-acl --scope REGIONAL --id $ID --query LockToken --output text --profile $PROFILE)
+  aws wafv2 update-web-acl --name net035-acl --scope REGIONAL --id $ID --lock-token $LOCK --default-action Allow={} \
+    --rules file://$1 --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=net035-acl --profile $PROFILE; }
+upd rules-v2.json</pre>
+<p class="exp">Expected output: a <code>NextLockToken</code>.</p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>7 · Verify: Count labels, Block stops</h4><p class="goal">Repeat the request in Count, then in Block.</p>
+<pre>curl -s -X POST "http://$DNS/api/asset" -H 'Content-Encoding: br' --data-binary @body.br   # Count: still 200
+aws wafv2 get-sampled-requests --web-acl-arn $ACL --rule-metric-name block-brotli-request-body --scope REGIONAL \
+  --time-window StartTime=$(date -u -v-15M +%s),EndTime=$(date -u +%s) --max-items 10 --profile $PROFILE \
+  --query 'SampledRequests[].{uri:Request.URI,action:Action}' --output table
+upd rules-v3.json; sleep 30
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "http://$DNS/api/asset" -H 'Content-Encoding: br' --data-binary @body.br
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "http://$DNS/api/asset" -H 'Content-Type: application/json' -d '{"asset":"pump-01"}'</pre>
+<p class="exp">Expected output: in Count, action <code>COUNT</code> in the sample. In Block, <code>403</code> for the Brotli request and <code>200</code> for the uncompressed JSON.</p>
+<p class="snap">📸 Checkpoint: fix applied. Terminal with 403 / 200 and Sampled requests with BLOCK. <code>screencapture -iW lab/evidence/02-header-rule-blocks.png</code></p></div>
+
+<div class="card"><button class="copy">Copy</button><h4>8 · Teardown</h4><p class="goal">Delete the resources in reverse order.</p>
+<p class="exp">⚠️ Lab account only. Check <code>echo $PROFILE $ACCT</code> before you run it.</p>
+<pre>read -p "Delete the net035 lab in $ACCT? (yes/no) " ok &amp;&amp; [ "$ok" = yes ] || exit
+aws wafv2 disassociate-web-acl --resource-arn $ALB --profile $PROFILE
+ID=$(echo $ACL | awk -F/ '{print $NF}')
+aws wafv2 delete-web-acl --name net035-acl --scope REGIONAL --id $ID \
+  --lock-token $(aws wafv2 get-web-acl --name net035-acl --scope REGIONAL --id $ID --query LockToken --output text --profile $PROFILE) --profile $PROFILE
+aws elbv2 delete-load-balancer --load-balancer-arn $ALB --profile $PROFILE
+aws elbv2 wait load-balancers-deleted --load-balancer-arns $ALB --profile $PROFILE
+aws elbv2 delete-target-group --target-group-arn $TG --profile $PROFILE
+aws ec2 delete-security-group --group-id $SG --profile $PROFILE
+aws lambda delete-function --function-name net035-echo --profile $PROFILE
+aws iam detach-role-policy --role-name net035-echo --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole --profile $PROFILE
+aws iam delete-role --role-name net035-echo --profile $PROFILE</pre>
+<p class="exp">If <code>delete-security-group</code> fails with <code>DependencyViolation</code>, wait a minute: the ALB ENIs take time to release.</p></div>
+<p class="exp">Difference from the customer: on ALB, AWS WAF inspects at most 8 KB of body; on CloudFront the default is 16 KB. The result is the same, because the rule reads a header.</p>
+
+<h2 id="mistakes">Common mistakes</h2>
+<ul>
+<li>Adding the rule at the end of the web ACL. Allow rules 1–6 end the evaluation first.</li>
+<li>Blocking <code>Accept-Encoding: br</code>. That breaks response compression and protects nothing.</li>
+<li>Forgetting <code>LOWERCASE</code>. An attacker can send <code>BR</code> or <code>Br</code>.</li>
+<li>Using <code>EXACTLY "br"</code>. It misses <code>gzip, br</code>.</li>
+<li>Going to Block without a Count phase. A legitimate integration could send compressed bodies.</li>
+<li>Treating the rule as the fix. The decoder stays vulnerable to any Brotli data that does not pass through AWS WAF.</li>
+</ul>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function run(){
+  const path=$('path').value, enc=$('enc').value, pos=$('pos').value, act=$('act').value;
+  const hasBr=enc.toLowerCase().includes('br');
+  const newRule={p:pos==='none'?null:+pos,n:'block-brotli-request-body',m:hasBr,a:act,why:hasBr?'content-encoding contains "br"':'content-encoding does not contain "br"'};
+  let rules=[
+    {p:1,n:'allow-api-prefix',m:path==='api',a:'Allow',why:path==='api'?'uriPath starts with /app/api/':'uriPath does not match'},
+    {p:'2–5',n:'Allow rules 2–5 (config host, pentest IP set, attachments, integrations)',m:false,a:'Allow',why:'host / IP / path do not match'},
+    {p:6,n:'allow-legacy-web-services',m:path==='legacy',a:'Allow',why:path==='legacy'?'uriPath starts with /legacy-ws/':'uriPath does not match'},
+    {p:'7–11',n:'Managed rule groups (Common, KnownBadInputs, SQLi, Linux, IpReputation)',m:false,a:'Block',why:'the Brotli body has no text to match'}
+  ];
+  if(newRule.p===0)rules.unshift(newRule); if(newRule.p===12)rules.push(newRule);
+  const tr=$('trace'); tr.innerHTML=''; let end=null, labels=[], i=0;
+  for(const r of rules){
+    const li=document.createElement('li'); li.style.animationDelay=(i++*70)+'ms';
+    if(end){li.className='skip';li.textContent=`P${r.p} · ${r.n} — not evaluated`;tr.appendChild(li);continue}
+    if(r.m){
+      li.className='m-'+r.a.toLowerCase(); li.textContent=`P${r.p} · ${r.n} — MATCH (${r.why}) → ${r.a}`;
+      if(r.a==='Count')labels.push(r.n); else end=r;
+    } else li.textContent=`P${r.p} · ${r.n} — no match (${r.why})`;
+    tr.appendChild(li);
+  }
+  const li=document.createElement('li'); li.style.animationDelay=(i*70)+'ms';
+  li.className=end?'skip':'m-allow'; li.textContent=end?'Default action — not evaluated':'Default action → Allow'; tr.appendChild(li);
+  const res=$('res'); const allowed=!end||end.a==='Allow';
+  if(!allowed){res.className='result ok';res.textContent='403. CloudFront returns the block. The body never reaches the origin.'}
+  else if(hasBr){res.className='result bad';res.textContent='Reaches the pod: the Node.js Brotli decoder processes the body.'+(labels.length?' (The Count rule only added a label and a metric.)':'')}
+  else {res.className='result ok';res.textContent='Reaches the pod without a Brotli body. The decoder does not run.'}
+}
+['path','enc','pos','act'].forEach(id=>$(id).addEventListener('change',run)); run();
+document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',()=>{
+  const t=[...b.parentElement.querySelectorAll('pre')].map(p=>p.textContent).join('\n');
+  navigator.clipboard.writeText(t).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)})}));
+</script>
+</body>
+</html>

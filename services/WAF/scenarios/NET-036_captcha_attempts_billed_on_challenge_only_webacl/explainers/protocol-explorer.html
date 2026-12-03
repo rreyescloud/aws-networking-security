@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Protocol walkthrough</title>
+<style>
+:root{color-scheme:light;--bg:#fcfcfb;--s2:#f1f0ec;--s3:#e9e8e3;--tx:#0b0b0b;--t2:#52514e;--mu:#8a8984;--gr:#e4e3de;--acc:#2a78d6;--ok:#008300;--bad:#c62f2f;--wn:#b26b00;
+--l2:#7a5af5;--l3:#2a78d6;--l4:#0f8a7e;--l7:#c2410c;--enc:#a1306f;--hl:color-mix(in srgb,var(--acc) 28%,transparent)}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1a1a19;--s2:#242422;--s3:#2c2c2a;--tx:#f0efec;--t2:#c3c2b7;--mu:#8f8e86;--gr:#33332f;--acc:#3987e5;--ok:#0ca30c;--bad:#e66767;--wn:#e0a030;
+--l2:#9d86ff;--l3:#5aa2f0;--l4:#2fb8a8;--l7:#f07a3c;--enc:#d46aa8}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:1.6rem;line-height:1.25;margin:0 0 6px}h2{font-size:1.2rem;margin:40px 0 10px;padding-top:10px;border-top:1px solid var(--gr)}h3{font-size:1rem;margin:16px 0 6px}
+.kicker{color:var(--t2);font-size:.82rem;margin:0 0 4px}.lead{color:var(--t2);font-size:1.02rem;max-width:820px}
+nav{font-size:.88rem;color:var(--t2);margin:10px 0}nav a{color:inherit;margin-right:12px}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.84em}code{background:var(--s2);padding:1px 5px;border-radius:4px}
+pre{background:var(--s2);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:.8rem;line-height:1.45;margin:0;white-space:pre}
+table{border-collapse:collapse;width:100%;font-size:.85rem;margin:8px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--gr);vertical-align:top}th{color:var(--t2);font-weight:600}
+.card{background:var(--s2);border-radius:10px;padding:14px 16px;margin:12px 0}
+.warn{border-left:4px solid var(--wn);background:color-mix(in srgb,var(--wn) 9%,transparent);border-radius:6px;padding:10px 14px;margin:12px 0;font-size:.9rem}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:12px 0}
+.facts div{background:var(--s2);border-radius:8px;padding:8px 10px;font-size:.84rem;overflow-wrap:anywhere}.facts b{display:block;color:var(--t2);font-weight:600;font-size:.74rem;text-transform:uppercase;letter-spacing:.03em}
+.chip{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 8px;border-radius:99px;border:1px solid currentColor;margin:0 4px 4px 0;cursor:default}
+.L2{color:var(--l2)}.L3{color:var(--l3)}.L4{color:var(--l4)}.L7{color:var(--l7)}.ENC{color:var(--enc)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.wn{color:var(--wn)}
+/* explorer */
+.explorer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;margin-top:12px}
+@media (max-width:900px){.explorer{grid-template-columns:1fr}}
+.panel{background:var(--s2);border-radius:10px;padding:10px 12px;min-width:0}
+svg.topo{width:100%;height:auto;display:block}
+.topo .grp rect{fill:none;stroke:var(--mu);stroke-dasharray:5 4;rx:10}.topo .grp text{fill:var(--t2);font-size:12px;font-weight:600}
+.topo .grp.vpc rect{stroke:var(--ok)}.topo .grp.az rect{stroke:var(--acc)}.topo .grp.subnet rect{stroke:var(--mu);stroke-dasharray:2 3}.topo .grp.onprem rect{stroke:var(--wn)}
+.topo .lnk{stroke:var(--mu);stroke-width:1.6;fill:none}.topo .lnk.on{stroke:var(--acc);stroke-width:3}
+.topo .lnkl{fill:var(--t2);font-size:11px;paint-order:stroke;stroke:var(--s2);stroke-width:4px}
+.topo .nd rect{fill:var(--bg);stroke:var(--gr);stroke-width:1.5;rx:9}.topo .nd.on rect{stroke:var(--acc);stroke-width:3}
+.topo .nd.drop rect{stroke:var(--bad);stroke-width:3}.topo .nd text{fill:var(--tx);font-size:13px;text-anchor:middle}.topo .nd .sub{fill:var(--t2);font-size:10.5px}
+.topo .nd .ic{font-size:15px}.topo .pkt{fill:var(--acc);stroke:var(--bg);stroke-width:2}
+.ctrl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.ctrl button{font:inherit;font-size:.82rem;border:1px solid var(--gr);background:var(--bg);color:var(--tx);border-radius:8px;padding:4px 10px;cursor:pointer}
+.ctrl button:hover{border-color:var(--acc)}.ctrl .cnt{font-size:.82rem;color:var(--t2);margin-left:auto}
+.dots{display:flex;gap:4px;flex-wrap:wrap;margin:4px 0}.dots i{width:22px;height:6px;border-radius:3px;background:var(--gr);cursor:pointer}.dots i.on{background:var(--acc)}.dots i.done{background:color-mix(in srgb,var(--acc) 45%,var(--gr))}
+.step h3{margin:4px 0}.step .desc{margin:4px 0}.step .det{color:var(--t2);font-size:.88rem;margin:6px 0}
+.rw{font-size:.82rem;margin:6px 0}.rw div{padding:3px 0;border-bottom:1px dashed var(--gr)}.rw s{color:var(--bad)}.rw ins{color:var(--ok);text-decoration:none;font-weight:600}
+.verdict{display:inline-block;font-weight:700;font-size:.8rem;padding:2px 10px;border-radius:6px;margin:4px 0}
+.verdict.pass{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.verdict.drop{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}.verdict.alert{background:color-mix(in srgb,var(--wn) 18%,transparent);color:var(--wn)}
+/* packet list + inspector */
+.plist{max-height:190px;overflow:auto;border:1px solid var(--gr);border-radius:8px;background:var(--bg)}
+.plist table{margin:0;font-size:.76rem}.plist td,.plist th{padding:3px 6px;white-space:nowrap}.plist th{position:sticky;top:0;background:var(--s3)}
+.plist tr.r{cursor:pointer}.plist tr.r:hover{background:var(--s2)}.plist tr.sel{background:var(--hl)}.plist td.info{white-space:normal;min-width:200px}
+.layers{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px}
+.tree{font-size:.8rem;border:1px solid var(--gr);border-radius:8px;background:var(--bg);max-height:340px;overflow:auto}
+.tree details{border-bottom:1px solid var(--gr)}.tree summary{cursor:pointer;padding:4px 8px;font-weight:600;list-style:none}.tree summary::before{content:"▸ ";color:var(--mu)}.tree details[open] summary::before{content:"▾ "}
+.tree .f{display:grid;grid-template-columns:minmax(120px,40%) 1fr;gap:8px;padding:2px 8px 2px 20px;cursor:pointer;border-top:1px dotted var(--gr)}
+.tree .f:hover,.tree .f.sel{background:var(--hl)}.tree .f .v{font-family:ui-monospace,Menlo,monospace;font-size:.78rem;word-break:break-all}
+.tree .f .n{color:var(--t2)}.tree .f.d2{padding-left:34px}.tree .eg{font-size:.66rem;font-weight:700;color:var(--wn);margin-left:4px}
+.note{font-size:.82rem;background:var(--bg);border:1px solid var(--gr);border-radius:8px;padding:8px 10px;margin:6px 0;min-height:44px}
+.hex{font-family:ui-monospace,Menlo,monospace;font-size:.74rem;line-height:1.5;background:var(--bg);border:1px solid var(--gr);border-radius:8px;padding:6px 8px;max-height:220px;overflow:auto;white-space:pre}
+.hex span{cursor:pointer;border-radius:2px}.hex span.on{background:var(--hl);outline:1px solid var(--acc)}.hex .o{color:var(--mu)}.hex .u{color:var(--mu)}
+.hex .a{color:var(--t2)}
+.sev{font-size:.72rem;font-weight:700;padding:1px 8px;border-radius:99px;margin-right:6px}.sev.high{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}.sev.med{background:color-mix(in srgb,var(--wn) 18%,transparent);color:var(--wn)}.sev.low{background:var(--s3);color:var(--t2)}
+.cli{border-left:3px solid var(--acc);padding-left:12px;margin:16px 0}.cli .h{font-weight:600}.cli .exp{font-size:.85rem;color:var(--t2);margin-top:6px}
+.copy{float:right;font-size:.72rem;border:1px solid var(--gr);background:var(--bg);color:var(--tx);border-radius:6px;padding:2px 8px;cursor:pointer;margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><main id="app"></main>
+<script>
+/* Lesson data — injected by render.py. Do not edit by hand. */
+const L = {"kicker": "NET-036 · AWS WAF · CloudFront · Challenge / CAPTCHA · TLS (JA4) · HTTP", "title": "Challenge on CloudFront: how a solver turns the interstitial page into CAPTCHA attempts", "summary": "A bot behind residential proxies requests HTML pages of a public portal on CloudFront. The web ACL Challenge rule answers HTTP 202 with an interstitial page that carries the encrypted web ACL context. A solver service uses that context against the AWS WAF endpoints. Each CAPTCHA submission is metered on the portal's web ACL, although the web ACL has no CAPTCHA action.", "warning": "Sanitized scenario. Hostnames, IPs and IDs are placeholders. The solver steps are inferred from the metrics and were not observed on the wire.", "facts": [["Scope", "CLOUDFRONT (metrics in us-east-1)"], ["Distribution", "1 · alias portal.example.com · custom origin by DNS name"], ["Viewer", "redirect-to-https · SNI-only cert · TLSv1.2_2021 minimum"], ["Origin", "match-viewer · TLS 1.2 · port 443"], ["Challenge rule", "HTML pages · immunity 28800 s"], ["Symptom", "CaptchasAttempted ≈ ChallengesAttempted with CaptchaRequests = 0"]], "topology": {"width": 1000, "height": 440, "groups": [{"label": "Internet", "kind": "onprem", "x": 20, "y": 30, "w": 300, "h": 380}, {"label": "AWS edge (CloudFront + AWS WAF)", "kind": "vpc", "x": 340, "y": 30, "w": 440, "h": 380}, {"label": "Origin (not confirmed)", "kind": "onprem", "x": 800, "y": 30, "w": 180, "h": 380}], "nodes": [{"id": "bot", "label": "Bot", "kind": "client", "sub": "1 JA4 · 1 User-Agent", "x": 90, "y": 150, "tip": "Automated client. Uses a TLS stack identical to Chrome."}, {"id": "prx", "label": "Proxy", "kind": "router", "sub": "residential · ~3,600 IPs/h", "x": 240, "y": 150, "tip": "Each connection leaves from a different residential IP (not confirmed: tunnel mode).", "w": 150}, {"id": "dns", "label": "Resolver", "kind": "dns", "sub": "public · UDP 53", "x": 240, "y": 60}, {"id": "slv", "label": "Solver service", "kind": "server", "sub": "third party", "x": 165, "y": 340, "tip": "External paid service that solves AWS WAF Challenge and CAPTCHA (not confirmed)."}, {"id": "cf", "label": "CloudFront", "kind": "cloudfront", "sub": "POP 198.51.100.10", "x": 420, "y": 150, "tip": "Terminates viewer TCP and TLS. Computes the JA4 from the ClientHello."}, {"id": "waf", "label": "Web ACL", "kind": "waf", "sub": "CHAL_HTML (Challenge)", "x": 600, "y": 150, "tip": "Evaluates the rules in priority order on every request."}, {"id": "ep", "label": "AWS WAF endpoints", "kind": "endpoint", "sub": "token / CAPTCHA", "x": 600, "y": 340, "tip": "Issue and verify tokens. Meter ChallengesAttempted and CaptchasAttempted per web ACL."}, {"id": "org", "label": "Origin", "kind": "server", "sub": "origin.example.com", "x": 890, "y": 150}], "links": [["bot", "prx", "tunnel"], ["prx", "dns", ""], ["prx", "cf", "TCP 443"], ["cf", "waf", "HTTP"], ["waf", "org", "TLS 1.2"], ["bot", "slv", "context"], ["slv", "ep", "HTTPS"], ["ep", "waf", "metrics"]]}, "steps": [{"title": "1. The proxy resolves the portal", "layers": ["L3", "L4", "L7"], "path": ["prx", "dns"], "desc": "The residential proxy asks for portal.example.com. The name is a CNAME to the CloudFront distribution. The resolver returns the IP of a CloudFront POP.", "detail": "The IP depends on the resolver location. So each residential IP can land on a different POP.", "packets": [{"hop": "prx→dns", "layers": [{"t": "ipv4", "src": "203.0.113.45", "dst": "198.51.100.53", "ttl": 64}, {"t": "udp", "sport": 53122, "dport": 53}, {"t": "dns", "qname": "portal.example.com", "qtype": "A"}]}, {"hop": "dns→prx", "layers": [{"t": "ipv4", "src": "198.51.100.53", "dst": "203.0.113.45", "ttl": 57}, {"t": "udp", "sport": 53, "dport": 53122}, {"t": "dns", "qname": "portal.example.com", "qtype": "A", "answers": [{"type": "CNAME", "data": "dxxxxxxxxxxxx.cloudfront.net", "ttl": 300}, {"type": "A", "data": "198.51.100.10", "ttl": 60}]}]}]}, {"title": "2. TCP: SYN from a residential IP", "layers": ["L3", "L4"], "path": ["bot", "prx", "cf"], "desc": "The bot opens the connection through the proxy. CloudFront sees the residential IP as the source, not the bot's IP. The IP changes every few requests.", "detail": "At L3 the traffic looks like ~3,600 different clients per hour. An IP aggregation sees few requests per client.", "packets": [{"hop": "prx→cf", "layers": [{"t": "ipv4", "src": "203.0.113.45", "dst": "198.51.100.10", "ttl": 52, "df": true}, {"t": "tcp", "sport": 49812, "dport": 443, "flags": "S", "mss": 1460, "notes": {"Source Port": "Ephemeral port of the proxy. The bot does not control this tuple."}}]}, {"hop": "cf→prx", "layers": [{"t": "ipv4", "src": "198.51.100.10", "dst": "203.0.113.45", "ttl": 248, "df": true}, {"t": "tcp", "sport": 443, "dport": 49812, "flags": "SA", "mss": 1460}]}]}, {"title": "3. TLS: the ClientHello defines the JA4", "layers": ["L7"], "path": ["prx", "cf"], "desc": "The bot sends a ClientHello with SNI portal.example.com and ALPN h2. CloudFront picks the certificate by SNI and terminates TLS. AWS WAF receives the JA4 computed from this ClientHello.", "detail": "JA4 t13d1516h2_… means: TCP, TLS 1.3, SNI present, 15 cipher suites, 16 extensions, ALPN h2. It is the same JA4 a regular Chrome sends. At the TLS layer the bot looks like a browser.", "facts": [["JA4", "t13d1516h2_<hash>_<hash>"], ["Cert", "SNI-only, ACM"]], "packets": [{"hop": "prx→cf", "layers": [{"t": "ipv4", "src": "203.0.113.45", "dst": "198.51.100.10", "ttl": 52, "df": true}, {"t": "tcp", "sport": 49812, "dport": 443, "flags": "PA", "seq": 1, "ack": 1}, {"t": "tls_ch", "sni": "portal.example.com", "alpn": ["h2", "http/1.1"], "notes": {"server_name (SNI)": "CloudFront picks the distribution certificate with this name (sni-only).", "ALPN": "h2 is the 'h2' part of the JA4. Chrome sends the same order."}}]}, {"hop": "cf→prx", "layers": [{"t": "ipv4", "src": "198.51.100.10", "dst": "203.0.113.45", "ttl": 248, "df": true}, {"t": "tcp", "sport": 443, "dport": 49812, "flags": "PA", "seq": 1, "ack": 518}, {"t": "tls_sh"}]}]}, {"title": "4. HTTP: GET for an HTML page without a token", "layers": ["L7"], "path": ["cf", "waf"], "desc": "Inside TLS, the bot requests one of the two paths it repeats. It sends no aws-waf-token cookie. CloudFront passes the request to the web ACL before cache or origin.", "detail": "The higher-priority Block rules do not match: User-Agent, Sec-Fetch-Mode and JA4 are those of a regular Chrome. The CHAL_HTML rule matches on path and page type.", "packets": [{"hop": "prx→cf (decrypted at CloudFront)", "layers": [{"t": "http", "lines": ["GET /app/consulta HTTP/2", "Host: portal.example.com", "User-Agent: Mozilla/5.0 (…) Chrome/1xx Safari/537.36", "Accept: text/html,application/xhtml+xml", "Sec-Fetch-Mode: navigate", "Accept-Language: pt-BR"], "notes": {"Request line": "HTTP/2 on the wire (HEADERS frames). Shown as text for reading."}}]}]}, {"title": "5. Challenge: HTTP 202 with the interstitial page", "layers": ["L7"], "path": ["waf", "cf", "prx", "bot"], "verdict": "alert", "desc": "Without a valid token, the Challenge action answers HTTP 202 with an HTML page. The page carries the encrypted web ACL context and loads the challenge script from the AWS WAF token domain.", "detail": "This context is what lets a client request a token for this web ACL. Any client that receives the page gets the same context, including the bot.", "rewrites": [{"field": "HTTP status", "from": "(request to origin)", "to": "202 Accepted + interstitial", "by": "AWS WAF Challenge"}], "packets": [{"hop": "cf→prx", "layers": [{"t": "http", "response": true, "lines": ["HTTP/2 202", "content-type: text/html; charset=UTF-8", "cache-control: no-store, max-age=0", "x-amzn-waf-action: challenge"], "body": "<script>window.gokuProps={\"key\":\"…\",\"iv\":\"…\",\"context\":\"…\"}<\/script><script src=\"https://<id>.token.awswaf.com/…/challenge.js\"><\/script>", "notes": {"Status": "202 means Challenge. CAPTCHA would answer 405."}}]}]}, {"title": "6. The bot hands the context to the solver", "layers": ["L7"], "path": ["bot", "slv"], "desc": "The bot does not run the script. It sends the page URL and context to a solver service through its API. (not confirmed)", "detail": "This step is inferred from the 1:1 ratio between solved Challenges and CAPTCHA attempts during the peak.", "packets": [{"hop": "bot→slv", "layers": [{"t": "ipv4", "src": "192.0.2.20", "dst": "198.51.100.200", "ttl": 64, "df": true}, {"t": "tcp", "sport": 51744, "dport": 443, "flags": "PA", "seq": 1, "ack": 1}, {"t": "tls_app", "len": 2048}]}]}, {"title": "7. The solver submits a CAPTCHA attempt with that context", "layers": ["L7"], "path": ["slv", "ep", "waf"], "verdict": "alert", "desc": "The solver calls the AWS WAF endpoints with the portal's web ACL context and submits a CAPTCHA solution. The service counts one attempt on the web ACL: CaptchasAttempted +1. CaptchaRequests does not change because no rule applied CAPTCHA. (not confirmed: which exact call is metered)", "detail": "The attempt leaves no solved CAPTCHA in the token: captcha.solveTimestamp = 0 in the logs. The attempt is metered anyway.", "facts": [["CaptchaRequests", "0"], ["CaptchasAttempted", "+1 (billed)"]], "packets": [{"hop": "slv→ep", "layers": [{"t": "ipv4", "src": "198.51.100.200", "dst": "198.51.100.30", "ttl": 60, "df": true}, {"t": "tcp", "sport": 40212, "dport": 443, "flags": "PA", "seq": 1, "ack": 1}, {"t": "tls_ch", "sni": "<id>.token.awswaf.com", "notes": {"server_name (SNI)": "AWS WAF token domain (E.G. form). The solver talks to AWS, not to the portal."}}]}, {"hop": "slv→ep (encrypted)", "layers": [{"t": "http", "lines": ["POST /<captcha-verify> HTTP/2", "Host: <id>.token.awswaf.com", "content-type: application/json"], "body": "{\"context\":\"…\",\"solution\":\"…\"}", "notes": {"Request line": "Exact path not confirmed. This is the call the service team must identify."}}]}]}, {"title": "8. The solver solves the Challenge and returns the token", "layers": ["L7"], "path": ["slv", "ep", "slv", "bot"], "desc": "The solver completes the Challenge with the same context. The endpoint issues the aws-waf-token with challenge.solveTimestamp. The service counts ChallengesAttempted +1. The solver returns the token to the bot.", "packets": [{"hop": "ep→slv (encrypted)", "layers": [{"t": "http", "response": true, "lines": ["HTTP/2 200", "content-type: application/json"], "body": "{\"token\":\"<aws-waf-token>\"}"}]}]}, {"title": "9. The bot repeats the GET with the cookie: the Challenge passes", "layers": ["L7"], "path": ["bot", "prx", "cf", "waf"], "verdict": "pass", "desc": "The bot repeats the request with Cookie aws-waf-token, through another residential IP. The CHAL_HTML rule sees a valid Challenge token inside the immunity time (28800 s) and does not act. The web ACL reaches the default action, Allow.", "detail": "AWS WAF validates the token, not the IP. A valid token works even when the source IP changes (unless token-reuse rules apply).", "packets": [{"hop": "prx→cf (decrypted at CloudFront)", "layers": [{"t": "http", "lines": ["GET /app/consulta HTTP/2", "Host: portal.example.com", "User-Agent: Mozilla/5.0 (…) Chrome/1xx Safari/537.36", "Cookie: aws-waf-token=<token>"], "notes": {"Cookie": "AWS WAF reads the token from this cookie. challenge.solveTimestamp within 28800 s = valid."}}]}]}, {"title": "10. CloudFront opens its own connection to the origin", "layers": ["L3", "L4", "L7"], "path": ["cf", "org"], "verdict": "pass", "desc": "CloudFront connects to the custom origin by DNS name. With match-viewer it uses HTTPS because the viewer used HTTPS. The connection is new: CloudFront IP, TLS 1.2 and the origin SNI.", "detail": "The origin sees the CloudFront IP, not the residential one. The client IP only arrives in headers if the origin request policy forwards them.", "rewrites": [{"field": "Source IP", "from": "203.0.113.45 (proxy)", "to": "198.51.100.11 (CloudFront)", "by": "CloudFront (L7 proxy)"}, {"field": "SNI", "from": "portal.example.com", "to": "origin.example.com", "by": "CloudFront"}], "packets": [{"hop": "cf→org", "layers": [{"t": "ipv4", "src": "198.51.100.11", "dst": "203.0.113.80", "ttl": 64, "df": true}, {"t": "tcp", "sport": 38044, "dport": 443, "flags": "PA", "seq": 1, "ack": 1}, {"t": "tls_ch", "sni": "origin.example.com", "alpn": ["http/1.1"], "notes": {"supported_versions": "The distribution limits the origin to TLSv1.2."}}]}]}], "resources": [{"id": "<cf-dist-portal>", "type": "CloudFront distribution", "where": "Global (edge)", "role": "Terminates viewer TLS with an SNI-only cert; redirect-to-https; geo restriction; one custom origin"}, {"id": "<webacl-portal>", "type": "AWS WAF web ACL (CLOUDFRONT)", "where": "us-east-1", "role": "Block rules on headers/JA4, Challenge rule on HTML (immunity 28800 s), Bot Control COMMON in Count, default Allow"}, {"id": "<origin-portal>", "type": "Custom origin", "where": "Not confirmed", "role": "Receives allowed traffic only; match-viewer, TLS 1.2"}, {"id": "AWS WAF endpoints", "type": "Token service", "where": "AWS", "role": "Issue Challenge tokens and verify CAPTCHA; meter attempts per web ACL"}], "protocols": [{"layer": "L3", "name": "IPv4", "role": "The source IP is the residential proxy and rotates on every connection", "seenBy": "CloudFront (and AWS WAF as client IP)"}, {"layer": "L4", "name": "UDP 53", "role": "Carries the DNS query to the resolver", "seenBy": "Public resolver"}, {"layer": "L4", "name": "TCP 443", "role": "Viewer → POP connection; CloudFront opens another one to the origin", "seenBy": "CloudFront"}, {"layer": "L7", "name": "DNS", "role": "Portal CNAME to the distribution; A record of the POP", "seenBy": "Resolver, proxy"}, {"layer": "L7", "name": "TLS 1.3 (viewer) / TLS 1.2 (origin)", "role": "SNI picks the certificate; the ClientHello defines the JA4", "seenBy": "CloudFront (terminates), AWS WAF (JA4)"}, {"layer": "L7", "name": "HTTP/2", "role": "Path, headers and aws-waf-token cookie; 202 status of the Challenge", "seenBy": "AWS WAF, CloudFront"}, {"layer": "L7", "name": "AWS WAF token", "role": "challenge.solveTimestamp and captcha.solveTimestamp; the web ACL validates the token, not the IP", "seenBy": "AWS WAF, token endpoints"}], "findings": [{"sev": "high", "title": "The 202 response hands the web ACL context to anyone", "text": "At L7, the Challenge interstitial page carries the encrypted web ACL context. With that context, a third party can talk to the AWS WAF endpoints on behalf of the web ACL. The portal does not see those calls: they go from the solver to AWS, not to the origin."}, {"sev": "high", "title": "CAPTCHA attempts metered without a CAPTCHA action", "text": "The endpoints count every CAPTCHA solution submitted with the web ACL context. CaptchasAttempted goes up while CaptchaRequests stays at 0. In the token, captcha.solveTimestamp = 0. The customer sees a CaptchaAttempted charge without a single puzzle served."}, {"sev": "med", "title": "The bot's TLS is Chrome's", "text": "The ClientHello produces the same JA4 as a regular Chrome. No TLS field separates the bot from a user. The difference is in the combination of JA4, User-Agent and paths."}, {"sev": "med", "title": "The IP does not identify the client", "text": "At L3, every connection comes from another residential IP. AWS WAF lets the request through after the Challenge based on the token, not the IP."}], "outro": {"title": "Which protocol decides at each point", "text": "DNS takes the bot to the POP. IP shows a residential address that always changes. TLS exposes a JA4 identical to Chrome's. HTTP decides: without a cookie, the Challenge rule answers 202 and hands over the context. With that context, the solver creates at the AWS WAF endpoints the billed CAPTCHA attempt and the token that opens the path to the origin.", "facts": [["Metered steps", "7 (CAPTCHA) and 8 (Challenge)"], ["Step that exposes the context", "5 (HTTP 202)"]]}};
+</script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/*ENC-START*/
+/* ---------- byte helpers ---------- */
+const u8=v=>[v&255], u16=v=>[(v>>8)&255,v&255], u24=v=>[(v>>16)&255,(v>>8)&255,v&255], u32=v=>[(v>>>24)&255,(v>>16)&255,(v>>8)&255,v&255];
+const ascii=s=>[...new TextEncoder().encode(s)];
+const ip4=s=>s.split('.').map(Number);
+const mac=s=>s.split(/[:-]/).map(h=>parseInt(h,16));
+function ip6(s){let [a,b]=s.split('::');const p=x=>x?x.split(':'):[];let h=p(a),t=p(b);const fill=Array(8-h.length-t.length).fill('0');
+ return [...h,...(s.includes('::')?fill:[]),...t].flatMap(g=>u16(parseInt(g,16)))}
+function csum(bytes){let s=0;for(let i=0;i<bytes.length;i+=2)s+=(bytes[i]<<8)+(bytes[i+1]||0);while(s>>16)s=(s&0xffff)+(s>>16);return (~s)&0xffff}
+function pseudoRand(seed,n){let x=seed|0||1;const o=[];for(let i=0;i<n;i++){x^=x<<13;x^=x>>>17;x^=x<<5;o.push(x&255)}return o}
+const hx=(v,w)=>'0x'+v.toString(16).padStart(w,'0');
+function dnsName(n){const o=[];n.replace(/\.$/,'').split('.').forEach(l=>{o.push(l.length,...ascii(l))});o.push(0);return o}
+
+/* ---------- layer builder ---------- */
+class B{constructor(name,cls){this.name=name;this.cls=cls;this.bytes=[];this.fields=[];this.summary=''}
+ add(name,arr,value,note,o={}){const off=this.bytes.length;arr.forEach(b=>this.bytes.push(b));this.fields.push({name,off,len:arr.length,value:value??'',note:note||'',...o});return off}
+ bit(name,off,len,value,note,o={}){this.fields.push({name,off,len,value,note,d2:1,...o})}
+ set(off,arr){arr.forEach((b,i)=>this.bytes[off+i]=b)}}
+
+const TCPF={F:1,S:2,R:4,P:8,A:16,U:32,E:64,C:128};
+const NOTES={ /* default per-field explanations (Spanish, STE). Layers can override with notes:{"Field":"..."} */
+ 'Destination MAC':'MAC of the next hop on this L2 segment. In a VPC the hypervisor (Nitro) delivers the frame; the destination MAC is the ENI or the subnet virtual router.',
+ 'Source MAC':'MAC of the ENI that sends the frame. It changes at every L3 hop: the router rewrites the Ethernet header.',
+ 'EtherType':'Protocol carried by the frame: 0x0800 IPv4, 0x86DD IPv6, 0x0806 ARP.',
+ 'Version':'IP protocol version.','Header Length':'IPv4 header length in 32-bit words. 5 = 20 bytes, no options.',
+ 'DSCP/ECN':'Class of service and congestion notification. AWS does not route on them.',
+ 'Total Length':'Bytes of the full IP packet: header + data. The sender computes it.',
+ 'Identification':'Identificador para reensamblar fragmentos.','Flags/Fragment':'DF (Don\'t Fragment) set: if the packet exceeds the hop MTU, it is dropped and an ICMP "fragmentation needed" comes back. Key for PMTUD with TGW (MTU 8500) and VPN (1500/1446).',
+ 'TTL':'Remaining hops. Each L3 router subtracts 1. In a VPC the implicit router does not visibly decrement it, but NAT, TGW and appliances can.',
+ 'Protocol':'Layer 4 protocol: 6 TCP, 17 UDP, 1 ICMP, 50 ESP.',
+ 'Header Checksum':'IPv4 header checksum. Recomputed every time the TTL or an address changes (NAT).',
+ 'Source Address':'Source IP. A NAT gateway replaces it with its private or public IP (SNAT).',
+ 'Destination Address':'Destination IP. Route tables pick the next hop with the longest prefix that matches this address.',
+ 'Traffic Class':'IPv6 equivalent of DSCP/ECN.','Flow Label':'IPv6 flow label.','Payload Length':'Bytes that follow the IPv6 header.','Next Header':'Next protocol (6 TCP, 17 UDP, 58 ICMPv6).','Hop Limit':'IPv6 equivalent of TTL.',
+ 'Source Port':'Source port. The client uses an ephemeral port. NACLs must allow the return ephemeral range (1024-65535).',
+ 'Destination Port':'Service port. Security groups and stateful firewall rules usually filter on this field.',
+ 'Sequence Number':'Number of the first data byte in this segment. In the SYN it is the random ISN.',
+ 'Acknowledgment Number':'Next byte the receiver expects. Valid only when the ACK flag is set.',
+ 'Data Offset':'TCP header length in 32-bit words.',
+ 'Flags':'Control bits. SYN opens, ACK acknowledges, PSH delivers data, FIN closes, RST aborts. A stateful firewall tracks this state machine.',
+ 'Window':'Bytes the receiver accepts without acknowledging.','Checksum':'Checksum over header, data and IP pseudo-header. NAT recomputes it when IPs or ports change.',
+ 'Urgent Pointer':'Not used in practice.','Options':'TCP options. In the SYN, MSS announces the maximum segment size (MTU − 40).',
+ 'Length':'Bytes of the UDP header + data.',
+ 'Transaction ID':'Identificador para emparejar pregunta y respuesta DNS.','DNS Flags':'QR (response), RD (recursion desired), RA (recursion available) and RCODE (0 = NOERROR, 3 = NXDOMAIN).',
+ 'Questions':'Number of questions.','Answer RRs':'Number of answer records.','Authority RRs':'Authority records.','Additional RRs':'Registros adicionales (EDNS).',
+ 'Query Name':'Name being resolved, encoded as length-prefixed labels.','Query Type':'Record type: 1 A, 28 AAAA, 5 CNAME.','Query Class':'1 = IN (Internet).',
+ 'Answer':'Answer record. The resolver returns the data and its TTL.','TTL (DNS)':'Seconds the client can cache the answer.',
+ 'Content Type':'TLS record type: 22 handshake, 23 application data, 21 alert.','Record Version':'Record version. TLS 1.3 still sends 0x0303 for compatibility.',
+ 'Record Length':'Bytes of the TLS fragment.','Handshake Type':'1 = ClientHello, 2 = ServerHello.','Handshake Length':'Bytes of the handshake message.',
+ 'Client Version':'Legacy version. The real version is negotiated in supported_versions.','Random':'32 random client bytes. Illustrative example.',
+ 'Session ID':'Legacy session identifier.','Cipher Suites':'Algorithms the client accepts.','Compression':'Siempre null (0).',
+ 'Extensions Length':'Bytes of all extensions.',
+ 'server_name (SNI)':'Server name in clear text. Network Firewall (tls.sni), ALB and CloudFront read it without decrypting. With ECH it would travel encrypted.',
+ 'ALPN':'Application protocols the client offers (h2, http/1.1).','supported_versions':'Real TLS versions the client accepts.',
+ 'Encrypted Data':'Encrypted data. A firewall without TLS inspection cannot read it: it only sees IPs, ports, SNI and sizes.',
+ 'Alert Level':'1 warning, 2 fatal.','Alert Description':'Alert reason (40 handshake_failure, 112 unrecognized_name...).',
+ 'Request Line':'Method, path and HTTP version.','Host':'Host header. Network Firewall http.host rules and ALB host-header rules use it.',
+ 'Header':'Cabecera HTTP.','Body':'Cuerpo HTTP.',
+ 'Geneve Version/OptLen':'Geneve version and options length in 4-byte words.','Geneve Flags':'O (control) and C (critical options).',
+ 'Protocol Type':'0x6558 = transparent Ethernet. GWLB uses 0x0800/0x86DD: it encapsulates the original IP packet without an L2 header.',
+ 'VNI':'Virtual Network Identifier. GWLB leaves it at 0.',
+ 'GWLBE/VPC Endpoint ID':'AWS option (class 0x0108, type 1): ID of the Gateway Load Balancer endpoint the traffic entered through.',
+ 'Attachment ID':'AWS option (class 0x0108, type 2): attachment ID, for example of a TGW.',
+ 'Flow Cookie':'AWS option (class 0x0108, type 3): flow cookie. The appliance must return it unchanged.',
+ 'Hardware Type':'1 = Ethernet.','Protocol Type (ARP)':'0x0800 = IPv4.','Opcode':'1 request ("who has X?"), 2 reply.',
+ 'Sender MAC':'MAC of the sender.','Sender IP':'IP of the sender.','Target MAC':'Target MAC (zeros in the request).','Target IP':'Target IP. In a VPC, the hypervisor answers ARP: there is no real broadcast.',
+ 'SPI':'Security Parameter Index: identifies the IPsec SA of the VPN tunnel.','ESP Sequence':'Contador anti-replay.','ESP Payload':'Encrypted original packet with padding, next header and ICV.',
+ 'ICMP Type':'8 echo request, 0 echo reply, 3 destination unreachable (code 4 = fragmentation needed).','ICMP Code':'Subtipo.','ICMP Identifier':'Empareja request y reply.','ICMP Sequence':'Ping sequence number.',
+ 'Data':'Upper-layer data.'
+};
+const note=(L_,f)=>(L_.notes&&L_.notes[f])||NOTES[f]||'';
+
+const ENC={
+ eth(l,ctx){const b=new B('Ethernet II','L2');const t=l.type??(ctx.next==='ipv6'?0x86dd:ctx.next==='arp'?0x0806:0x0800);
+  b.add('Destination MAC',mac(l.dst||'02:00:00:00:00:02'),l.dst||'02:00:00:00:00:02',note(l,'Destination MAC'),{eg:!l.dst});
+  b.add('Source MAC',mac(l.src||'02:00:00:00:00:01'),l.src||'02:00:00:00:00:01',note(l,'Source MAC'),{eg:!l.src});
+  b.add('EtherType',u16(t),hx(t,4)+({2048:' (IPv4)',34525:' (IPv6)',2054:' (ARP)'}[t]||''),note(l,'EtherType'));
+  b.summary=`Ethernet II, Src: ${l.src||'02:00:00:00:00:01'}, Dst: ${l.dst||'02:00:00:00:00:02'}`;return b},
+ ipv4(l,ctx){const b=new B('Internet Protocol Version 4','L3');const proto=l.proto??({tcp:6,udp:17,icmp:1,esp:50}[ctx.next]??6);
+  const tot=20+ctx.plen,ttl=l.ttl??64,id=l.id??0x1c46,flags=l.df===false?0:0x4000;
+  const o=b.add('Version / Header Length',u8(0x45),'4 / 20 bytes',note(l,'Header Length'));b.bit('Version',o,1,'4',note(l,'Version'));b.bit('Header Length',o,1,'5 (20 bytes)',note(l,'Header Length'));
+  b.add('DSCP/ECN',u8(l.dscp??0),String(l.dscp??0),note(l,'DSCP/ECN'));b.add('Total Length',u16(tot),String(tot),note(l,'Total Length'));
+  b.add('Identification',u16(id),hx(id,4),note(l,'Identification'),{eg:l.id==null});b.add('Flags/Fragment',u16(flags),flags?'DF, offset 0':'none, offset 0',note(l,'Flags/Fragment'));
+  b.add('TTL',u8(ttl),String(ttl),note(l,'TTL'));b.add('Protocol',u8(proto),proto+({6:' (TCP)',17:' (UDP)',1:' (ICMP)',50:' (ESP)'}[proto]||''),note(l,'Protocol'));
+  const co=b.add('Header Checksum',[0,0],'',note(l,'Header Checksum'));b.add('Source Address',ip4(l.src),l.src,note(l,'Source Address'));b.add('Destination Address',ip4(l.dst),l.dst,note(l,'Destination Address'));
+  const c=csum(b.bytes);b.set(co,u16(c));b.fields.find(f=>f.name==='Header Checksum').value=hx(c,4)+' [correct]';
+  ctx.ip={v:4,src:ip4(l.src),dst:ip4(l.dst),srcS:l.src,dstS:l.dst};b.summary=`Internet Protocol Version 4, Src: ${l.src}, Dst: ${l.dst}, TTL ${ttl}`;return b},
+ ipv6(l,ctx){const b=new B('Internet Protocol Version 6','L3');const nh=l.nh??({tcp:6,udp:17,icmp:58}[ctx.next]??6),hl=l.hop??64;
+  const o=b.add('Version / Traffic Class / Flow Label',u32(0x60000000|(l.flow??0)),'6 / 0 / '+hx(l.flow??0,5),note(l,'Flow Label'));b.bit('Version',o,1,'6',note(l,'Version'));
+  b.add('Payload Length',u16(ctx.plen),String(ctx.plen),note(l,'Payload Length'));b.add('Next Header',u8(nh),String(nh),note(l,'Next Header'));b.add('Hop Limit',u8(hl),String(hl),note(l,'Hop Limit'));
+  b.add('Source Address',ip6(l.src),l.src,note(l,'Source Address'));b.add('Destination Address',ip6(l.dst),l.dst,note(l,'Destination Address'));
+  ctx.ip={v:6,src:ip6(l.src),dst:ip6(l.dst),srcS:l.src,dstS:l.dst};b.summary=`Internet Protocol Version 6, Src: ${l.src}, Dst: ${l.dst}`;return b},
+ tcp(l,ctx){const b=new B('Transmission Control Protocol','L4');const fl=String(l.flags||'A');let fv=0;for(const ch of fl)fv|=TCPF[ch]||0;
+  const opts=l.mss!==undefined?l.mss:(fl.includes('S')?1460:null);const ob=opts?[2,4,...u16(opts)]:[];const doff=5+ob.length/4;
+  b.add('Source Port',u16(l.sport),String(l.sport),note(l,'Source Port'));b.add('Destination Port',u16(l.dport),String(l.dport),note(l,'Destination Port'));
+  b.add('Sequence Number',u32(l.seq??0),String(l.seq??0)+(l.seq==null?' (relative)':''),note(l,'Sequence Number'),{eg:l.seq==null});
+  b.add('Acknowledgment Number',u32(l.ack??0),String(l.ack??0),note(l,'Acknowledgment Number'));
+  const o=b.add('Data Offset / Flags',u16((doff<<12)|fv),`${doff*4} bytes / ${fl.split('').map(c=>({S:'SYN',A:'ACK',P:'PSH',F:'FIN',R:'RST',U:'URG'}[c]||c)).join(', ')}`,note(l,'Flags'));
+  b.bit('Data Offset',o,1,`${doff} (${doff*4} bytes)`,note(l,'Data Offset'));b.bit('Flags',o,2,hx(fv,3)+' '+fl,note(l,'Flags'));
+  b.add('Window',u16(l.win??64240),String(l.win??64240),note(l,'Window'));const co=b.add('Checksum',[0,0],'',note(l,'Checksum'));b.add('Urgent Pointer',u16(0),'0',note(l,'Urgent Pointer'));
+  if(ob.length)b.add('Options',ob,`MSS ${opts}`,note(l,'Options'));
+  ctx.l4={b,co};ctx.l4proto=6;b.summary=`Transmission Control Protocol, ${l.sport} → ${l.dport} [${fl}]${ctx.plen?', Len: '+ctx.plen:''}`;return b},
+ udp(l,ctx){const b=new B('User Datagram Protocol','L4');const len=8+ctx.plen;
+  b.add('Source Port',u16(l.sport),String(l.sport),note(l,'Source Port'));b.add('Destination Port',u16(l.dport),String(l.dport),note(l,'Destination Port'));
+  b.add('Length',u16(len),String(len),note(l,'Length'));const co=b.add('Checksum',[0,0],'',note(l,'Checksum'));ctx.l4={b,co};ctx.l4proto=17;
+  b.summary=`User Datagram Protocol, ${l.sport} → ${l.dport}, Len ${ctx.plen}`;return b},
+ icmp(l,ctx){const b=new B('Internet Control Message Protocol','L3');const t=l.itype??8,c=l.code??0;
+  b.add('ICMP Type',u8(t),String(t),note(l,'ICMP Type'));b.add('ICMP Code',u8(c),String(c),note(l,'ICMP Code'));const co=b.add('Checksum',[0,0],'',note(l,'Checksum'));
+  if(t===3&&c===4){b.add('Unused',u16(0),'0','');b.add('Next-Hop MTU',u16(l.mtu??1500),String(l.mtu??1500),'MTU of the hop that could not forward the packet. The sender must lower its MSS or the packet size.')}
+  else{b.add('ICMP Identifier',u16(l.id??1),String(l.id??1),note(l,'ICMP Identifier'));b.add('ICMP Sequence',u16(l.seq??1),String(l.seq??1),note(l,'ICMP Sequence'))}
+  ctx.icmp={b,co};b.summary=`ICMP type ${t} code ${c}`;return b},
+ dns(l){const b=new B('Domain Name System','L7');const resp=!!(l.answers&&l.answers.length)||l.response;const rc=l.rcode??0;
+  const flags=(resp?0x8000:0)|0x0100|(resp?0x0080:0)|rc;
+  b.add('Transaction ID',u16(l.txid??0x3a7f),hx(l.txid??0x3a7f,4),note(l,'Transaction ID'),{eg:l.txid==null});
+  b.add('DNS Flags',u16(flags),hx(flags,4)+(resp?' response':' query')+(rc?` RCODE ${rc}`:' NOERROR'),note(l,'DNS Flags'));
+  b.add('Questions',u16(1),'1',note(l,'Questions'));b.add('Answer RRs',u16((l.answers||[]).length),String((l.answers||[]).length),note(l,'Answer RRs'));
+  b.add('Authority RRs',u16(0),'0',note(l,'Authority RRs'));b.add('Additional RRs',u16(0),'0',note(l,'Additional RRs'));
+  const qt={A:1,AAAA:28,CNAME:5,TXT:16,MX:15,SRV:33}[l.qtype||'A']||1;
+  b.add('Query Name',dnsName(l.qname),l.qname,note(l,'Query Name'));b.add('Query Type',u16(qt),`${l.qtype||'A'} (${qt})`,note(l,'Query Type'));b.add('Query Class',u16(1),'IN',note(l,'Query Class'));
+  (l.answers||[]).forEach((a,i)=>{const at={A:1,AAAA:28,CNAME:5}[a.type||'A'];const rd=a.type==='CNAME'?dnsName(a.data):a.type==='AAAA'?ip6(a.data):ip4(a.data);
+   b.add(`Answer ${i+1}: ${a.name||l.qname} ${a.type||'A'} ${a.data}`,[0xc0,0x0c,...u16(at),...u16(1),...u32(a.ttl??60),...u16(rd.length),...rd],`TTL ${a.ttl??60}`,a.note||note(l,'Answer'))});
+  b.summary=`Domain Name System (${resp?'response':'query'}) ${l.qtype||'A'} ${l.qname}${resp?' → '+(l.answers||[]).map(a=>a.data).join(', '):''}`;return b},
+ tls_ch(l){const b=new B('TLS ClientHello','L7');const sni=ascii(l.sni||'');const alpn=(l.alpn||['h2','http/1.1']);
+  const extSni=sni.length?[0,0,...u16(sni.length+5),...u16(sni.length+3),0,...u16(sni.length),...sni]:[];
+  const alpnB=alpn.flatMap(p=>[p.length,...ascii(p)]);const extAlpn=[0,16,...u16(alpnB.length+2),...u16(alpnB.length),...alpnB];
+  const extSv=[0,0x2b,...u16(5),4,0x03,0x04,0x03,0x03];const exts=[...extSni,...extAlpn,...extSv];
+  const hsBody=2+32+1+2+4+1+1+2+exts.length;const recLen=4+hsBody;
+  b.add('Content Type',u8(22),'22 (Handshake)',note(l,'Content Type'));b.add('Record Version',u16(0x0301),'0x0301 (TLS 1.0 legacy)',note(l,'Record Version'));b.add('Record Length',u16(recLen),String(recLen),note(l,'Record Length'));
+  b.add('Handshake Type',u8(1),'1 (ClientHello)',note(l,'Handshake Type'));b.add('Handshake Length',u24(hsBody),String(hsBody),note(l,'Handshake Length'));
+  b.add('Client Version',u16(0x0303),'0x0303 (TLS 1.2 legacy)',note(l,'Client Version'));b.add('Random',pseudoRand(sni.length+7,32),'32 bytes',note(l,'Random'),{eg:true});
+  b.add('Session ID',u8(0),'empty',note(l,'Session ID'));b.add('Cipher Suites',[0,4,0x13,0x01,0x13,0x02],'TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384',note(l,'Cipher Suites'));
+  b.add('Compression',[1,0],'null',note(l,'Compression'));b.add('Extensions Length',u16(exts.length),String(exts.length),note(l,'Extensions Length'));
+  if(extSni.length)b.add('server_name (SNI)',extSni,l.sni,note(l,'server_name (SNI)'),{hot:true});b.add('ALPN',extAlpn,alpn.join(', '),note(l,'ALPN'));b.add('supported_versions',extSv,'TLS 1.3, TLS 1.2',note(l,'supported_versions'));
+  b.summary=`TLS ClientHello, SNI=${l.sni||'(none)'}`;return b},
+ tls_sh(l){const b=new B('TLS ServerHello','L7');b.add('Content Type',u8(22),'22 (Handshake)',note(l,'Content Type'));b.add('Record Version',u16(0x0303),'0x0303',note(l,'Record Version'));
+  b.add('Record Length',u16(4+38),'42',note(l,'Record Length'));b.add('Handshake Type',u8(2),'2 (ServerHello)',note(l,'Handshake Type'));b.add('Handshake Length',u24(38),'38',note(l,'Handshake Length'));
+  b.add('Server Version',u16(0x0303),'0x0303','');b.add('Random',pseudoRand(99,32),'32 bytes',note(l,'Random'),{eg:true});b.add('Session ID',u8(0),'empty','');b.add('Cipher Suite',[0x13,0x01],'TLS_AES_128_GCM_SHA256','Suite chosen by the server.');
+  b.add('Compression',u8(0),'null','');b.summary='TLS ServerHello (+ certificate encrypted in TLS 1.3)';return b},
+ tls_app(l){const b=new B('TLS Application Data','ENC');const n=l.len??64;b.add('Content Type',u8(23),'23 (Application Data)',note(l,'Content Type'));
+  b.add('Record Version',u16(0x0303),'0x0303',note(l,'Record Version'));b.add('Record Length',u16(n),String(n),note(l,'Record Length'));
+  b.add('Encrypted Data',Array(n).fill(null),`${n} bytes`,note(l,'Encrypted Data'),{opaque:true});b.summary=`TLS Application Data, ${n} bytes (encrypted)`;return b},
+ tls_alert(l){const b=new B('TLS Alert','L7');b.add('Content Type',u8(21),'21 (Alert)',note(l,'Content Type'));b.add('Record Version',u16(0x0303),'0x0303',note(l,'Record Version'));b.add('Record Length',u16(2),'2',note(l,'Record Length'));
+  b.add('Alert Level',u8(l.level??2),String(l.level??2),note(l,'Alert Level'));b.add('Alert Description',u8(l.desc??40),String(l.desc??40),note(l,'Alert Description'));b.summary=`TLS Alert level ${l.level??2} desc ${l.desc??40}`;return b},
+ http(l){const b=new B(l.response?'HTTP Response':'HTTP Request','L7');const lines=l.lines||[];
+  lines.forEach((ln,i)=>{const nm=i===0?(l.response?'Status Line':'Request Line'):/^host:/i.test(ln)?'Host':'Header';b.add(nm,ascii(ln+'\r\n'),ln,(l.notes&&l.notes[ln])||note(l,nm),{hot:nm==='Host'})});
+  b.add('End of headers',[13,10],'\\r\\n','Empty line: end of headers.');if(l.body)b.add('Body',ascii(l.body),l.body,note(l,'Body'));b.summary=`HTTP ${lines[0]||''}`;return b},
+ geneve(l){const b=new B('Generic Network Virtualization Encapsulation (Geneve)','L4');const opts=[];
+  const opt=(type,arr)=>[...u16(0x0108),type,arr.length/4,...arr];const ep=opt(1,pseudoRand(5,8)),at=opt(2,pseudoRand(6,8)),fc=opt(3,u32(l.cookie??0x2a1f9c03));const all=[...ep,...at,...fc];
+  b.add('Geneve Version/OptLen',u8(all.length/4),`v0, ${all.length} bytes of options`,note(l,'Geneve Version/OptLen'));b.add('Geneve Flags',u8(0),'0',note(l,'Geneve Flags'));
+  b.add('Protocol Type',u16(l.inner==='ipv6'?0x86dd:0x0800),l.inner==='ipv6'?'0x86DD':'0x0800 (IPv4)',note(l,'Protocol Type'));b.add('VNI',[0,0,0,0],'0',note(l,'VNI'));
+  b.add('GWLBE/VPC Endpoint ID',ep,'vpce-… (8 bytes)',note(l,'GWLBE/VPC Endpoint ID'),{eg:true});b.add('Attachment ID',at,'(8 bytes)',note(l,'Attachment ID'),{eg:true});b.add('Flow Cookie',fc,hx(l.cookie??0x2a1f9c03,8),note(l,'Flow Cookie'),{eg:true});
+  b.summary='Geneve (UDP 6081), AWS GWLB options';return b},
+ arp(l){const b=new B('Address Resolution Protocol','L2');const op=l.op??1;
+  b.add('Hardware Type',u16(1),'1 (Ethernet)',note(l,'Hardware Type'));b.add('Protocol Type (ARP)',u16(0x0800),'0x0800',note(l,'Protocol Type (ARP)'));b.add('Sizes',[6,4],'MAC 6, IP 4','');
+  b.add('Opcode',u16(op),op===1?'1 (request)':'2 (reply)',note(l,'Opcode'));b.add('Sender MAC',mac(l.smac||'02:00:00:00:00:01'),l.smac||'02:00:00:00:00:01',note(l,'Sender MAC'));b.add('Sender IP',ip4(l.sip),l.sip,note(l,'Sender IP'));
+  b.add('Target MAC',mac(l.tmac||'00:00:00:00:00:00'),l.tmac||'00:00:00:00:00:00',note(l,'Target MAC'));b.add('Target IP',ip4(l.tip),l.tip,note(l,'Target IP'));
+  b.summary=op===1?`ARP who has ${l.tip}? Tell ${l.sip}`:`ARP ${l.sip} is at ${l.smac}`;return b},
+ esp(l){const b=new B('Encapsulating Security Payload','ENC');const n=l.len??96;b.add('SPI',u32(l.spi??0xc0ffee01),hx(l.spi??0xc0ffee01,8),note(l,'SPI'),{eg:l.spi==null});
+  b.add('ESP Sequence',u32(l.seq??1),String(l.seq??1),note(l,'ESP Sequence'));b.add('ESP Payload',Array(n).fill(null),`${n} bytes encrypted`,note(l,'ESP Payload'),{opaque:true});b.summary=`ESP SPI ${hx(l.spi??0xc0ffee01,8)} (IPsec tunnel)`;return b},
+ raw(l){const b=new B(l.name||'Data',l.cls||'L7');const by=l.hex?l.hex.replace(/\s/g,'').match(/../g).map(h=>parseInt(h,16)):l.text?ascii(l.text):Array(l.len||16).fill(null);
+  b.add(l.field||'Data',by,l.value||l.text||`${by.length} bytes`,l.note||note(l,'Data'),{opaque:!l.hex&&!l.text});b.summary=l.summary||b.name;return b}
+};
+
+function buildPacket(p){ // p.layers: outermost first
+ const ls=p.layers||[];const built=Array(ls.length);let plen=0;const ctx={};
+ // pass 1: compute ip ctx needs outer->inner; lengths need inner->outer. Build inner->outer, then fix L4 checksums.
+ const order=[...ls.keys()].reverse();
+ // need ip info for checksum: collect from outer layers first
+ for(const i of order){const l=ls[i];ctx.next=ls[i+1]?.t;ctx.plen=plen;const enc=ENC[l.t];if(!enc)throw new Error('Unknown layer '+l.t);
+  const lctx={...ctx};built[i]=enc(l,lctx);built[i].ctx=lctx;built[i].src=l;plen+=built[i].bytes.length}
+ // checksums for TCP/UDP/ICMP using nearest outer IP
+ for(let i=0;i<ls.length;i++){const b=built[i];const t=ls[i].t;if(!['tcp','udp','icmp'].includes(t))continue;
+  let ipL=null;for(let j=i-1;j>=0;j--)if(ls[j].t==='ipv4'||ls[j].t==='ipv6'){ipL=ls[j];break}
+  const tail=built.slice(i).flatMap(x=>x.bytes.map(v=>v??0));const co=b.fields.find(f=>f.name==='Checksum').off;let c=0;
+  if(t==='icmp'){c=csum(tail)}else if(ipL){const s=ipL.t==='ipv4'?ip4(ipL.src):ip6(ipL.src),d=ipL.t==='ipv4'?ip4(ipL.dst):ip6(ipL.dst);
+   const ph=ipL.t==='ipv4'?[...s,...d,0,t==='tcp'?6:17,...u16(tail.length)]:[...s,...d,...u32(tail.length),0,0,0,t==='tcp'?6:17];c=csum([...ph,...tail])}
+  const opaque=built.slice(i).some(x=>x.bytes.includes(null));
+  b.set(co,u16(c));const f=b.fields.find(f=>f.name==='Checksum');f.value=hx(c,4)+(opaque?' [illustrative: encrypted bytes present]':' [correct]');}
+ let off=0;built.forEach(b=>{b.base=off;off+=b.bytes.length});
+ const top=built[built.length-1],ipL=ls.find(l=>l.t==='ipv4'||l.t==='ipv6')||{};
+ const proto=p.proto||({dns:'DNS',tls_ch:'TLSv1.3',tls_sh:'TLSv1.3',tls_app:'TLSv1.3',tls_alert:'TLS',http:'HTTP',geneve:'Geneve',arp:'ARP',esp:'ESP',icmp:'ICMP',tcp:'TCP',udp:'UDP'}[ls[ls.length-1]?.t]||'?');
+ return {built,bytes:built.flatMap(b=>b.bytes),len:off,src:p.src||ipL.src||ls.find(l=>l.t==='arp')?.sip||'',dst:p.dst||ipL.dst||'',proto,info:p.info||top.summary,hop:p.hop||'',time:p.time};
+}
+
+/*ENC-END*/
+/* ---------- render page ---------- */
+function facts(list){return list&&list.length?`<div class="facts">${list.map(([k,v])=>`<div><b>${esc(k)}</b>${esc(v)}</div>`).join('')}</div>`:''}
+const LAYCLS=x=>({L2:'L2',L3:'L3',L4:'L4',L7:'L7',ENC:'ENC'}[x]||'L7');
+function page(){
+ document.title=L.title;const S=[];const nav=[['flujo','Step-by-step walkthrough']];
+ if(L.resources?.length)nav.push(['infra','Infrastructure']);if(L.protocols?.length)nav.push(['capas','Layers and protocols']);
+ if(L.findings?.length)nav.push(['fallos','Where the protocol breaks']);
+ S.push(`<p class="kicker">${esc(L.kicker||'')}</p><h1>${esc(L.title)}</h1><p class="lead">${esc(L.summary||'')}</p>`);
+ if(L.warning)S.push(`<div class="warn">${esc(L.warning)}</div>`);
+ S.push(facts(L.facts));S.push(`<nav>${nav.map(([i,t])=>`<a href="#${i}">${t}</a>`).join('')}</nav>`);
+ S.push(`<h2 id="flujo">Step-by-step walkthrough</h2><p class="lead" style="font-size:.9rem">Use ◀ ▶ or the arrow keys. Click a packet in the list to open its layers; hover a field to see its bytes and its meaning. <span class="eg">E.G.</span> = example value; <span class="mono">··</span> = encrypted or unknown bytes.</p>
+ <div class="panel"><svg class="topo" id="topo"></svg>
+  <div class="ctrl"><button id="prev">◀ Previous</button><button id="play">▶ Play</button><button id="next">Next ▶</button><button id="replay">↺ Replay</button><span class="cnt" id="cnt"></span></div>
+  <div class="dots" id="dots"></div></div>
+ <div class="explorer"><div><div class="panel step" id="step"></div></div>
+  <div><div class="panel"><b style="font-size:.85rem">Packets</b><div class="plist"><table><thead><tr><th>#</th><th>Hop</th><th>Source</th><th>Destination</th><th>Proto</th><th>Len</th><th>Info</th></tr></thead><tbody id="plist"></tbody></table></div>
+  <div class="layers" id="lays"></div><div class="tree" id="tree"></div><div class="note" id="fnote">Select a field.</div><div class="hex" id="hex"></div></div></div></div>`);
+ if(L.resources?.length)S.push(`<h2 id="infra">Case infrastructure</h2><table><tr><th>Resource</th><th>Type</th><th>Where</th><th>Role in the flow</th></tr>${L.resources.map(r=>`<tr><td class="mono">${esc(r.id)}</td><td>${esc(r.type)}</td><td>${esc(r.where||'')}</td><td>${esc(r.role||'')}</td></tr>`).join('')}</table>`);
+ if(L.protocols?.length)S.push(`<h2 id="capas">Layers and protocols</h2><table><tr><th>Layer</th><th>Protocol</th><th>What it does here</th><th>Who reads or changes it</th></tr>${L.protocols.map(p=>`<tr><td><span class="chip ${LAYCLS(p.layer)}">${esc(p.layer)}</span></td><td><b>${esc(p.name)}</b></td><td>${esc(p.role)}</td><td>${esc(p.seenBy||'')}</td></tr>`).join('')}</table>`);
+ if(L.findings?.length)S.push(`<h2 id="fallos">Where the protocol breaks</h2>${L.findings.map(f=>`<div class="card"><span class="sev ${esc(f.sev||'med')}">${esc({high:'Alto',med:'Medio',low:'Bajo'}[f.sev||'med'])}</span><b>${esc(f.title)}</b><p style="margin:6px 0 0">${esc(f.text)}</p></div>`).join('')}`);
+ if(L.outro)S.push(`<h2>${esc(L.outro.title||'Resumen')}</h2><p>${esc(L.outro.text||'')}</p>${facts(L.outro.facts)}`);
+ $('#app').innerHTML=S.join('');
+}
+
+/* ---------- topology ---------- */
+const ICON={client:'💻',server:'🖥️',lambda:'λ',router:'⇄',vpcrouter:'⇄',igw:'🌐',nat:'⇆',tgw:'✳',nfw:'🛡️',gwlb:'⧉',appliance:'🛡️',alb:'⚖️',nlb:'⚖️',dns:'📖',resolver:'📖',internet:'☁️',vpn:'🔒',dx:'⎓',onprem:'🏢',cloudfront:'☁️',waf:'🛡️',endpoint:'◉',eni:'◉'};
+let NODES={},LINKS=[];
+function topo(){const svg=$('#topo');const T=L.topology;const W=T.width||1000,H=T.height||520;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ let s='';(T.groups||[]).forEach(g=>{s+=`<g class="grp ${esc(g.kind||'')}"><rect x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="10"/><text x="${g.x+10}" y="${g.y+17}">${esc(g.label)}</text></g>`});
+ NODES={};let lab='';(T.nodes||[]).forEach(n=>NODES[n.id]=n);LINKS=(T.links||[]).map(l=>({a:l[0],b:l[1],label:l[2]||''}));
+ LINKS.forEach((l,i)=>{const A=NODES[l.a],Bn=NODES[l.b];if(!A||!Bn)return;s+=`<line class="lnk" id="lk${i}" x1="${A.x}" y1="${A.y}" x2="${Bn.x}" y2="${Bn.y}"/>`;
+  if(l.label)lab+=`<text class="lnkl" text-anchor="middle" x="${(A.x+Bn.x)/2}" y="${(A.y+Bn.y)/2-8}">${esc(l.label)}</text>`});
+ (T.nodes||[]).forEach(n=>{const w=n.w||118,h=n.sub?50:38;s+=`<g class="nd" id="nd-${esc(n.id)}"><title>${esc(n.tip||n.label)}</title><rect x="${n.x-w/2}" y="${n.y-h/2}" width="${w}" height="${h}" rx="9"/>
+  <text x="${n.x}" y="${n.y-(n.sub?5:-4)}"><tspan class="ic">${ICON[n.kind]||'▢'}</tspan> ${esc(n.label)}</text>${n.sub?`<text class="sub" x="${n.x}" y="${n.y+13}">${esc(n.sub)}</text>`:''}</g>`});
+ s+=lab;s+=`<circle class="pkt" id="pkt" r="7" cx="-20" cy="-20"/>`;svg.innerHTML=s}
+function linkIdx(a,b){return LINKS.findIndex(l=>(l.a===a&&l.b===b)||(l.a===b&&l.b===a))}
+let anim=null;
+function animatePath(path,color,done){if(anim)cancelAnimationFrame(anim);const dot=$('#pkt');dot.style.fill=color||'';
+ const segs=[];for(let i=0;i<path.length-1;i++){const A=NODES[path[i]],Bn=NODES[path[i+1]];if(A&&Bn)segs.push([A,Bn])}
+ if(!segs.length||RM){const last=NODES[path[path.length-1]];if(last){dot.setAttribute('cx',last.x);dot.setAttribute('cy',last.y)}done&&done();return}
+ const per=650;const t0=performance.now();
+ const f=now=>{const t=(now-t0)/per;const k=Math.min(Math.floor(t),segs.length-1);const u=Math.min(t-k,1);const [A,Bn]=segs[k];
+  dot.setAttribute('cx',A.x+(Bn.x-A.x)*u);dot.setAttribute('cy',A.y+(Bn.y-A.y)*u);if(t<segs.length)anim=requestAnimationFrame(f);else{anim=null;done&&done()}};anim=requestAnimationFrame(f)}
+
+/* ---------- steps + packets ---------- */
+let cur=0,PK=[],selPk=-1,playing=null;
+function prep(){PK=[];L.steps.forEach((st,si)=>(st.packets||[]).forEach(p=>{try{const b=buildPacket(p);b.step=si;b.n=PK.length+1;PK.push(b)}catch(e){console.error('packet build',si,e)}}))}
+function show(i,animate=true){cur=Math.max(0,Math.min(L.steps.length-1,i));const st=L.steps[cur];
+ document.querySelectorAll('.nd').forEach(n=>n.classList.remove('on','drop'));document.querySelectorAll('.lnk').forEach(n=>n.classList.remove('on'));
+ const path=st.path||[];path.forEach(id=>$('#nd-'+CSS.escape(id))?.classList.add('on'));for(let k=0;k<path.length-1;k++){const li=linkIdx(path[k],path[k+1]);if(li>=0)$('#lk'+li).classList.add('on')}
+ if(st.verdict==='drop'&&path.length)$('#nd-'+CSS.escape(path[path.length-1]))?.classList.add('drop');
+ if(animate)animatePath(path,st.verdict==='drop'?'var(--bad)':''); else animatePath([path[path.length-1]]);
+ $('#cnt').textContent=`Step ${cur+1} / ${L.steps.length}`;
+ $('#dots').innerHTML=L.steps.map((_,k)=>`<i class="${k===cur?'on':k<cur?'done':''}" data-k="${k}" title="${esc(L.steps[k].title)}"></i>`).join('');
+ $('#dots').querySelectorAll('i').forEach(d=>d.onclick=()=>{stop();show(+d.dataset.k)});
+ const rw=(st.rewrites||[]).map(r=>`<div><b>${esc(r.field)}</b>: <s>${esc(r.from)}</s> → <ins>${esc(r.to)}</ins>${r.by?` <span class="wn">(${esc(r.by)})</span>`:''}</div>`).join('');
+ $('#step').innerHTML=`<div>${(st.layers||[]).map(x=>`<span class="chip ${LAYCLS(x)}">${esc(x)}</span>`).join('')}${st.verdict?`<span class="verdict ${esc(st.verdict)}">${esc({pass:'PASA',drop:'DESCARTADO',alert:'ALERTA'}[st.verdict]||st.verdict)}</span>`:''}</div>
+  <h3>${esc(st.title)}</h3><p class="desc">${esc(st.desc||'')}</p>${st.detail?`<p class="det">${esc(st.detail)}</p>`:''}${rw?`<div class="rw">${rw}</div>`:''}${facts(st.facts)}`;
+ renderList();const mine=PK.filter(p=>p.step===cur);if(mine.length)selectPk(PK.indexOf(mine[0]))}
+function renderList(){$('#plist').innerHTML=PK.filter(p=>p.step<=cur).map(p=>{const i=PK.indexOf(p);return `<tr class="r${i===selPk?' sel':''}" data-i="${i}"><td>${p.n}</td><td>${esc(p.hop)}</td><td class="mono">${esc(p.src)}</td><td class="mono">${esc(p.dst)}</td><td>${esc(p.proto)}</td><td>${p.len}</td><td class="info">${esc(p.info)}</td></tr>`}).join('');
+ $('#plist').querySelectorAll('tr').forEach(r=>r.onclick=()=>selectPk(+r.dataset.i))}
+function selectPk(i){selPk=i;renderList();const p=PK[i];if(!p)return;
+ $('#lays').innerHTML=p.built.map((b,k)=>`<span class="chip ${b.cls}" style="cursor:pointer" data-k="${k}">${esc(b.name.replace(/ \(.*\)/,''))}</span>`).join('');
+ $('#tree').innerHTML=p.built.map((b,k)=>`<details ${k>=p.built.length-2||b.fields.some(f=>f.hot)?'open':''} id="ly${k}"><summary class="${b.cls}">${esc(b.summary)}</summary>${b.fields.map((f,j)=>`<div class="f${f.d2?' d2':''}" data-k="${k}" data-j="${j}"><span class="n">${esc(f.name)}${f.eg?'<span class="eg">E.G.</span>':''}</span><span class="v">${esc(f.value)}</span></div>`).join('')}</details>`).join('');
+ $('#lays').querySelectorAll('span').forEach(c=>c.onclick=()=>{const d=$('#ly'+c.dataset.k);d.open=true;d.scrollIntoView({block:'nearest'})});
+ $('#tree').querySelectorAll('.f').forEach(el=>{const on=()=>pickField(p,+el.dataset.k,+el.dataset.j,el);el.onmouseenter=on;el.onclick=on});
+ // hex
+ const by=p.bytes;let h='';for(let r=0;r<by.length;r+=16){h+=`<span class="o">${r.toString(16).padStart(4,'0')}</span>  `;let a='';
+  for(let c=0;c<16;c++){const v=by[r+c];if(r+c>=by.length){h+='   ';continue}h+=`<span data-b="${r+c}" class="${v==null?'u':''}">${v==null?'··':v.toString(16).padStart(2,'0')}</span> `;a+=v==null?'·':(v>31&&v<127?String.fromCharCode(v):'.')}
+  h+=` <span class="a">${esc(a)}</span>\n`}$('#hex').innerHTML=h;
+ $('#hex').querySelectorAll('span[data-b]').forEach(s=>s.onclick=()=>{const b=+s.dataset.b;for(let k=p.built.length-1;k>=0;k--){const L_=p.built[k];if(b<L_.base||b>=L_.base+L_.bytes.length)continue;
+  const j=L_.fields.findIndex(f=>!f.d2&&b>=L_.base+f.off&&b<L_.base+f.off+f.len);if(j>=0){const el=$(`#tree .f[data-k="${k}"][data-j="${j}"]`);$('#ly'+k).open=true;el.scrollIntoView({block:'nearest'});pickField(p,k,j,el)}break}});
+ const hot=p.built.map((b,k)=>[k,b.fields.findIndex(f=>f.hot)]).find(x=>x[1]>=0);if(hot){const el=$(`#tree .f[data-k="${hot[0]}"][data-j="${hot[1]}"]`);pickField(p,hot[0],hot[1],el)}else $('#fnote').textContent='Select a field.'}
+function pickField(p,k,j,el){document.querySelectorAll('#tree .f.sel').forEach(x=>x.classList.remove('sel'));el&&el.classList.add('sel');
+ const L_=p.built[k],f=L_.fields[j];const a=L_.base+f.off,b=a+f.len;
+ document.querySelectorAll('#hex span[data-b]').forEach(s=>{const v=+s.dataset.b;s.classList.toggle('on',v>=a&&v<b)});
+ {const h=$('#hex'),o=h.querySelector('span.on');if(o)h.scrollTop=Math.max(0,o.offsetTop-h.offsetTop-24)}
+ $('#fnote').innerHTML=`<b>${esc(f.name)}</b> · <span class="mono">${esc(f.value)}</span> · bytes ${a}–${b-1} (${f.len})${f.opaque?' · encrypted':''}<br>${esc(f.note||'—')}`}
+function stop(){if(playing){clearInterval(playing);playing=null;$('#play').textContent='▶ Play'}}
+function wire(){$('#prev').onclick=()=>{stop();show(cur-1)};$('#next').onclick=()=>{stop();show(cur+1)};
+ $('#replay').onclick=()=>{stop();show(cur)};
+ $('#play').onclick=()=>{if(playing)return stop();$('#play').textContent='⏸ Pausa';playing=setInterval(()=>{if(cur>=L.steps.length-1)return stop();show(cur+1)},2600)};
+ document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowRight'){stop();show(cur+1)}if(e.key==='ArrowLeft'){stop();show(cur-1)}})}
+
+if(!L){document.getElementById('app').innerHTML='<p>No lesson data. Generate with render.py.</p>'}
+else{page();topo();prep();wire();show(0,false)}
+</script></body></html>

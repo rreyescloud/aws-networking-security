@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NET-031 — Residential proxy pool vs Bot Control</title>
+<style>
+.viz-root{color-scheme:light;--surface-1:#fcfcfb;--surface-2:#f1f0ec;--text-primary:#0b0b0b;--text-secondary:#52514e;--muted:#8a8984;--grid:#e4e3de;--series-1:#2a78d6;--series-2:#eb6834;--good:#008300;--warn:#b26b00;--code:#f1f0ec}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#1a1a19;--surface-2:#242422;--text-primary:#f0efec;--text-secondary:#c3c2b7;--muted:#8f8e86;--grid:#33332f;--series-1:#3987e5;--series-2:#d95926;--good:#0ca30c;--warn:#e0a030;--code:#242422}}
+*{box-sizing:border-box}body{margin:0}
+.viz-root{background:var(--surface-1);color:var(--text-primary);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:760px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:1.7rem;line-height:1.25;margin:0 0 8px}h2{font-size:1.25rem;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--grid)}h3{font-size:1.05rem;margin:22px 0 6px}
+p,li{color:var(--text-primary)}.lead{color:var(--text-secondary);font-size:1.05rem}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;word-break:break-word}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:.83rem;line-height:1.45;margin:0}
+.card{background:var(--surface-2);border-radius:10px;padding:14px 16px;margin:12px 0}
+.tag{display:inline-block;font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:99px;border:1px solid currentColor;margin-right:6px}
+.ok{color:var(--good)}.wn{color:var(--warn)}
+nav{font-size:.9rem;color:var(--text-secondary)}nav a{color:inherit;margin-right:10px}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin:8px 0}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid)}th{color:var(--text-secondary);font-weight:600}td.n{text-align:right;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:16px;font-size:.85rem;color:var(--text-secondary);margin:6px 0 10px}.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.row{display:grid;grid-template-columns:190px 1fr;gap:10px;align-items:center;margin:10px 0}.row .lbl{font-size:.85rem;color:var(--text-secondary)}
+.bars{display:flex;flex-direction:column;gap:2px}.bar{position:relative;height:14px;border-radius:0 4px 4px 0;min-width:2px;cursor:default}
+.bar:hover{outline:2px solid var(--text-primary)}.bar span{position:absolute;left:calc(100% + 6px);top:-2px;font-size:.78rem;color:var(--text-primary);white-space:nowrap}
+#tip{position:fixed;pointer-events:none;background:var(--text-primary);color:var(--surface-1);font-size:.8rem;padding:6px 8px;border-radius:6px;opacity:0;transition:opacity .12s}
+.sim{display:grid;grid-template-columns:1fr 1fr;gap:12px}.stat{background:var(--surface-1);border-radius:8px;padding:10px 12px}.stat b{font-size:1.6rem;display:block;font-variant-numeric:tabular-nums}.stat small{color:var(--text-secondary)}
+input[type=range]{width:100%}
+.step{border-left:3px solid var(--series-1);padding-left:12px;margin:18px 0}
+.step .h{font-weight:600}.copy{float:right;font-size:.75rem;border:1px solid var(--grid);background:var(--surface-1);color:var(--text-primary);border-radius:6px;padding:2px 8px;cursor:pointer;margin-bottom:4px}
+.exp{font-size:.85rem;color:var(--text-secondary);margin-top:6px}
+.tl{list-style:none;padding:0;margin:0;border-left:2px solid var(--grid)}.tl li{padding:4px 0 10px 16px;position:relative}.tl li:before{content:"";position:absolute;left:-6px;top:10px;width:10px;height:10px;border-radius:50%;background:var(--series-1)}.tl b{color:var(--text-secondary);font-weight:600;font-size:.85rem;display:block}
+details summary{cursor:pointer;color:var(--text-secondary);font-size:.9rem}
+@media (max-width:560px){.row{grid-template-columns:1fr}.sim{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body class="viz-root"><main>
+<p class="lead" style="margin:0 0 4px;font-size:.85rem">NET-031 · AWS WAF · Bot Control targeted + ML · regional ALB · e-commerce</p>
+<h1>A residential proxy pool with real browsers gets through Bot Control</h1>
+<p class="lead">The pool gets valid tokens and sends few requests per IP. The coordinated-activity model does not flag it. But one signal in the log samples separates the pool from real customers almost perfectly: <code>browser_inconsistency</code> on the cart endpoints.</p>
+<nav><a href="#what">What happens</a><a href="#data">Data</a><a href="#q">Questions</a><a href="#rec">Recommendation</a><a href="#sim">Simulator</a><a href="#cli">Replicate (CLI)</a><a href="#err">Common mistakes</a></nav>
+
+<h2 id="what">1. What happens</h2>
+<p>The workload is an online shop with live prices and stock. It uses Bot Control at the <b>targeted</b> level with machine learning (ML), the JavaScript integration (tokens on all pages), CAPTCHA, reputation lists, rate-based rules and JA4 rules.</p>
+<p>A <b>residential proxy pool</b> is a set of hundreds of home-ISP IP addresses. Each IP sends very few requests and then rotates. That is why per-IP rules do not see it.</p>
+<ul class="tl">
+<li><b>Round 1</b>A first pool crawls the catalog from several countries. Coordinated activity labels only 1.4 % of its requests, and only at <code>low</code>.</li>
+<li><b>First answer</b>Support explains why the model misses it, proposes Version_7.0 (token provenance) and a rate-based rule per fingerprint, and asks for samples to escalate.</li>
+<li><b>Round 2</b>A new pool stuffs carts from domestic ISPs. When the team blocks rejected tokens, the pool switches to valid tokens and other endpoints in less than 1 hour.</li>
+<li><b>Now</b>The team sends 3 samples (pool, real buyers, cart window). They ask for an escalation, Version_8.0 documentation and a feature request.</li>
+</ul>
+
+<h2 id="data">2. What the data shows</h2>
+<p>The samples cover the same 3-hour window. The pool has 5,077 requests, 443 IPs and 1,535 tokens, but only <b>4 fingerprints</b>. The known-good sample is 60 sessions that reached the order confirmation: 6,956 requests, 70 IPs and 36 fingerprints.</p>
+<div class="legend"><span><i class="sw" style="background:var(--series-1)"></i>Pool</span><span><i class="sw" style="background:var(--series-2)"></i>Known-good</span></div>
+<div id="chart" role="img" aria-label="Share of requests with each label, pool versus known-good customers"></div>
+<p class="exp">Base: requests that reach the targeted instance (pool: 3,042) and all known-good requests (6,956). Hover a bar to see its value.</p>
+<details><summary>Show as a table</summary><table id="tbl"><thead><tr><th>Label</th><th class="n">Pool</th><th class="n">Known-good</th></tr></thead><tbody></tbody></table></details>
+
+<h3>Three conclusions</h3>
+<ol>
+<li><b><code>browser_inconsistency</code> separates almost perfectly.</b> It is on 100 % of the pool and on 0 % of the known-good customers, including their 79 cart requests. In the cart window it is on 1,633 of 1,658 pool requests and on 1 of 2,040 other requests.</li>
+<li><b>The number of IPs per fingerprint does not separate.</b> A real iPhone fingerprint has 215 IPs in the cart window, more than any pool fingerprint (max 55). <b>Volume per fingerprint</b> does separate: the pool reaches 43–81 requests in 5 minutes, real customers 14 at most.</li>
+<li><b>ML and token-reuse signals are almost zero.</b> Coordinated activity gives only <code>low</code> (10 requests), token reuse only <code>low</code> (21 requests). The pool also solved no CAPTCHA in this window: all its tokens carry <code>captcha:rejected:not_solved</code>.</li>
+</ol>
+<div class="card"><span class="tag wn">⚠️ Inference</span>The default action of <code>TGT_SignalBrowserInconsistency</code> is CAPTCHA. Here the pool gets the label and is allowed, so the web ACL most likely overrides the rule to Count. Confirm with <code>get-web-acl</code>.</div>
+
+<h2 id="q">3. The team's questions</h2>
+<h3>3.1 Escalate the pool as a <code>TGT_ML_CoordinatedActivity</code> false negative</h3>
+<p>Yes. The three samples are complete and well scoped. The service team can check why a pool of 443 IPs and 4 fingerprints, with peaks of 81 requests in 5 minutes per fingerprint, never goes above <code>low</code>.</p>
+<h3>3.2 Version_8.0: <code>TGT_SignalBot*</code> and <code>targeted:anomaly:*</code></h3>
+<p>Version_8.0 was released on 2026-11-17. It combines the targeted signals of each request into one confidence level:</p>
+<table><thead><tr><th>Level</th><th>Meaning (documentation)</th><th>Recommended action</th></tr></thead><tbody>
+<tr><td><code>high</code></td><td>One strong signal, or two or more signals that corroborate each other</td><td>CAPTCHA</td></tr>
+<tr><td><code>medium</code></td><td>One automation signal that no other signal corroborates</td><td>CAPTCHA</td></tr>
+<tr><td><code>low</code></td><td>Only weak signals, for example high volume in one session</td><td>Challenge</td></tr></tbody></table>
+<p>The three rules use Count by default. With <code>browser_inconsistency</code> as its only signal, the pool probably falls into <code>medium</code>. Confirm this in Count first.</p>
+<p>The <code>targeted:anomaly:asn|browser|tls:1..10</code> labels are <b>not in the public documentation</b>. This question goes to the service team.</p>
+<h3>3.3 Split <code>browser_inconsistency</code> by cause or level</h3>
+<p>Today the signal is binary and AWS does not publish its causes. The documentation limits detail on purpose, so that attackers cannot use it. This becomes a feature request. Meanwhile, the Version_8.0 confidence level is the documented way to combine this signal with others.</p>
+<h3>3.4 Feature request: cross-IP detection with valid tokens</h3>
+<p>Recorded with the use case: pools with real browsers and valid tokens, few requests per IP, and fingerprints shared by hundreds of IPs.</p>
+
+<h2 id="rec">4. Recommendation</h2>
+<div class="step"><div class="h">A. Label rule scoped to the cart (no User-Agent)</div>
+<p>Combine <code>browser_inconsistency</code> with the cart paths, and do not use the User-Agent. The User-Agent is the first thing the pool changes. Start in Count for 24 hours, then switch to Block or CAPTCHA.</p>
+<button class="copy">Copy</button><pre>{
+  "Name": "CartBrowserInconsistency",
+  "Priority": 695,
+  "Statement": { "AndStatement": { "Statements": [
+    { "LabelMatchStatement": { "Scope": "LABEL",
+        "Key": "awswaf:managed:aws:bot-control:targeted:signal:browser_inconsistency" } },
+    { "RegexMatchStatement": {
+        "RegexString": "^/cart/(amount|ajax|add-accessories|add-item)",
+        "FieldToMatch": { "UriPath": {} },
+        "TextTransformations": [ { "Priority": 0, "Type": "NONE" } ] } }
+  ] } },
+  "Action": { "Count": {} },
+  "VisibilityConfig": { "SampledRequestsEnabled": true,
+    "CloudWatchMetricsEnabled": true, "MetricName": "CartBrowserInconsistency" }
+}</pre></div>
+<div class="step"><div class="h">B. Rate-based rule per fingerprint, scoped to the cart</div>
+<p>Use the <code>LabelNamespace</code> key <code>awswaf:managed:token:fingerprint:</code> with a scope-down to the cart paths. Do not apply it site-wide: there, real customers also use the pool's fingerprints. Calibrate the limit with the simulator.</p></div>
+<div class="step"><div class="h">C. Version_8.0 in Count</div>
+<p>Move the targeted instance to Version_8.0. Count <code>bot_signal:*</code> and <code>token_provenance:ip_category_mismatch:*</code>. Compare the pool and known-good traffic with the query in step 6 of the replication section.</p></div>
+<div class="step"><div class="h">D. Review the rule order</div>
+<p>Requests that end on an Allow rule before the targeted instance get no TGT_ labels. In the known-good sample, 293 requests end on a payment Allow rule. Rules A and B must run <b>after</b> the targeted instance.</p></div>
+
+<h2 id="sim">5. Simulator: rate-based limit per fingerprint</h2>
+<p>Move the limit. The simulator uses the real request counts of each fingerprint per 5-minute window on the cart endpoints. It calculates how many requests go over the limit.</p>
+<div class="card">
+<label for="lim">Limit per fingerprint every 5 minutes: <b id="limv">30</b></label>
+<input id="lim" type="range" min="10" max="90" value="30" step="1">
+<div class="sim">
+<div class="stat"><small>Pool requests over the limit</small><b id="sp">–</b><small id="spp"></small></div>
+<div class="stat"><small>Known-good requests over the limit</small><b id="sr">–</b><small id="srp"></small></div>
+</div>
+<p class="exp">This is an approximation: AWS WAF evaluates a sliding window, not fixed buckets. The AWS WAF minimum is 10. A rate-based rule blocks only the excess over the limit. That is why rule A is the main control and rule B is a complement.</p>
+</div>
+
+<h2 id="cli">6. How to replicate it (CLI-first)</h2>
+<p>⚠️ Lab account only. Requirements: a test ALB with a simple backend and AWS CLI v2. Placeholders are in <code>&lt;...&gt;</code>.</p>
+<div id="steps"></div>
+
+<h2 id="err">7. Common mistakes</h2>
+<ul>
+<li><b>Blocking <code>browser_inconsistency</code> site-wide.</b> Privacy browsers trigger it too. Scope it to the endpoints the pool uses.</li>
+<li><b>Counting IPs per fingerprint.</b> Hundreds of real customers share iPhone fingerprints. Use volume per fingerprint and per path.</li>
+<li><b>Placing the label rule before the targeted instance.</b> The label does not exist yet, so the rule never matches.</li>
+<li><b>Relying on the User-Agent.</b> The pool changes it in less than a day.</li>
+<li><b>Expecting coordinated activity to detect a pool that already existed.</b> The model learns the web ACL's baseline. If the pool was already active, it is part of "normal".</li>
+</ul>
+<p class="exp">Sources: AWS WAF Developer Guide — Bot Control rule group, Bot confidence levels, AWS Managed Rules changelog, Rate-based rule aggregation options. Data: sanitized WAF log samples (no IPs, tokens or fingerprints).</p>
+</main><div id="tip"></div>
+<script>
+const B={"pool": [81, 76, 58, 56, 50, 50, 45, 44, 43, 42, 41, 41, 40, 38, 38, 37, 35, 34, 33, 32, 31, 31, 30, 29, 29, 28, 28, 28, 27, 25, 25, 25, 25, 24, 24, 24, 21, 21, 20, 20, 17, 16, 16, 15, 15, 14, 12, 12, 11, 10, 9, 9, 9, 7, 6, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], "real": [14, 13, 13, 13, 12, 11, 11, 11, 10, 10, 10, 9, 9, 9, 9, 9, 9, 9, 9, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], "real_ones": 784, "nofp": 7};
+const M=[["browser_inconsistency",100,0],["volumetric:session medium/high",4.5,5.4],["token_reuse (any level)",0.69,0.07],["coordinated_activity (any level)",0.33,0],["token_provenance (v7.0+, not enabled)",0,0]];
+const tip=document.getElementById('tip');
+const fmt=v=>v.toLocaleString('en-US',{maximumFractionDigits:2})+' %';
+const ch=document.getElementById('chart'),tb=document.querySelector('#tbl tbody');
+M.forEach(([n,p,c])=>{const r=document.createElement('div');r.className='row';r.innerHTML=`<div class="lbl"><code>${n}</code></div><div class="bars">${[['Pool',p,'--series-1'],['Known-good',c,'--series-2']].map(([s,v,k])=>`<div class="bar" data-t="${s}: ${fmt(v)}" style="width:${Math.max(v*0.8,0.3)}%;background:var(${k})"><span>${fmt(v)}</span></div>`).join('')}</div>`;ch.appendChild(r);tb.insertAdjacentHTML('beforeend',`<tr><td><code>${n}</code></td><td class="n">${fmt(p)}</td><td class="n">${fmt(c)}</td></tr>`)});
+ch.addEventListener('mousemove',e=>{const b=e.target.closest('.bar');if(!b){tip.style.opacity=0;return}tip.textContent=b.dataset.t;tip.style.left=(e.clientX+12)+'px';tip.style.top=(e.clientY+12)+'px';tip.style.opacity=1});
+ch.addEventListener('mouseleave',()=>tip.style.opacity=0);
+const sum=a=>a.reduce((x,y)=>x+y,0),realAll=sum(B.real)+B.real_ones,poolAll=sum(B.pool);
+function sim(){const L=+lim.value;limv.textContent=L;const p=sum(B.pool.map(v=>Math.max(0,v-L))),r=sum(B.real.map(v=>Math.max(0,v-L)));sp.textContent=p.toLocaleString('en-US');spp.textContent=(100*p/poolAll).toFixed(1)+' % of '+poolAll.toLocaleString('en-US');sr.textContent=r.toLocaleString('en-US');srp.textContent=(100*r/realAll).toFixed(2)+' % of '+realAll.toLocaleString('en-US')}
+lim.addEventListener('input',sim);sim();
+const S=[
+["1. Build: create the web ACL with Bot Control targeted v8.0, everything in Count","aws wafv2 create-web-acl --name lab-bot-pool --scope REGIONAL --region <region> \\\n  --default-action Allow={} \\\n  --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=lab-bot-pool \\\n  --rules file://rules-count.json \\\n  --query 'Summary.ARN' --output text","Returns the web ACL ARN. rules-count.json holds AWSManagedRulesBotControlRuleSet with InspectionLevel=TARGETED, EnableMachineLearning=true, Version=Version_8.0 and OverrideAction Count."],
+["2. Associate the web ACL with the lab ALB and turn on logging","aws wafv2 associate-web-acl --web-acl-arn <webacl-arn> --resource-arn <alb-arn> --region <region>\naws wafv2 put-logging-configuration --region <region> \\\n  --logging-configuration ResourceArn=<webacl-arn>,LogDestinationConfigs=<log-group-arn>","No output for the first command. The second returns LoggingConfiguration. The log group name must start with aws-waf-logs-."],
+["3. Break: trigger the symptom with an automated browser","node pool-sim.js --target https://<alb-dns>/ --sessions 20 --paths /cart/ajax,/cart/add-accessories","A Puppeteer or Playwright script loads the page, gets the token through the JavaScript SDK, and calls the cart endpoints from several sessions. Without residential proxies the IP spread is not reproduced; the signal labels are."],
+["4. Verify the symptom: which labels the traffic gets","aws logs start-query --log-group-name <log-group> --region <region> \\\n  --start-time $(date -v-1H +%s) --end-time $(date +%s) \\\n  --query-string 'fields @message | filter httpRequest.uri like /cart/ | parse @message /bot-control:targeted:signal:(?<sig>[a-z_]+)\"/ | stats count(*) by sig'\naws logs get-query-results --query-id <query-id> --output table","📸 Screenshot: table with browser_inconsistency or automated_browser. Command: screencapture -iW lab/evidence/01-symptom.png"],
+["5. Fix: add the label rule and the fingerprint rate-based rule after Bot Control","aws wafv2 get-web-acl --name lab-bot-pool --scope REGIONAL --id <id> --region <region> --query 'LockToken' --output text\naws wafv2 update-web-acl --name lab-bot-pool --scope REGIONAL --id <id> --region <region> \\\n  --lock-token <token> --default-action Allow={} \\\n  --visibility-config SampledRequestsEnabled=true,CloudWatchMetricsEnabled=true,MetricName=lab-bot-pool \\\n  --rules file://rules-fix.json","rules-fix.json = Bot Control + CartBrowserInconsistency (section 4A) + rate-based with CustomKeys LabelNamespace awswaf:managed:token:fingerprint: and a scope-down to /cart/. Both new rules have a higher priority number than Bot Control."],
+["6. Verify the fix: requests per rule and volume per fingerprint","aws logs start-query --log-group-name <log-group> --region <region> \\\n  --start-time $(date -v-1H +%s) --end-time $(date +%s) \\\n  --query-string 'fields httpRequest.clientIp as ip | parse @message /token:fingerprint:(?<fp>[^\"]+)\"/ | filter httpRequest.uri like /cart/ | stats count(*) as reqs, count_distinct(ip) as ips by fp, bin(5m) | sort reqs desc | limit 20'\naws wafv2 get-sampled-requests --web-acl-arn <webacl-arn> --rule-metric-name CartBrowserInconsistency \\\n  --scope REGIONAL --region <region> --max-items 50 \\\n  --time-window StartTime=$(date -v-1H +%s),EndTime=$(date +%s) --query 'SampledRequests[].Action'","📸 Screenshot: CartBrowserInconsistency metric with counts. Command: screencapture -iW lab/evidence/02-fix.png"],
+["7. Teardown (reverse order) — ⚠️ lab account only, with confirmation","aws wafv2 delete-logging-configuration --resource-arn <webacl-arn> --region <region>\naws wafv2 disassociate-web-acl --resource-arn <alb-arn> --region <region>\naws wafv2 delete-web-acl --name lab-bot-pool --scope REGIONAL --id <id> --lock-token <token> --region <region>\naws logs delete-log-group --log-group-name <log-group> --region <region>","No output on success. Then delete the lab ALB and its backend."]];
+const st=document.getElementById('steps');
+S.forEach(([h,c,o])=>{const d=document.createElement('div');d.className='step';d.innerHTML=`<div class="h"></div><button class="copy">Copy</button><pre></pre><div class="exp"></div>`;d.querySelector('.h').textContent=h;d.querySelector('pre').textContent=c;d.querySelector('.exp').textContent=o;st.appendChild(d)});
+document.addEventListener('click',e=>{if(!e.target.classList.contains('copy'))return;const pre=e.target.nextElementSibling;navigator.clipboard.writeText(pre.textContent).then(()=>{e.target.textContent='Copied';setTimeout(()=>e.target.textContent='Copy',1200)})});
+</script></body></html>
