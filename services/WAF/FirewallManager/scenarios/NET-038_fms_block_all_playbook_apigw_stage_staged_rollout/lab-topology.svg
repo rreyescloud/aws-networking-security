@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="2000" height="1350" viewBox="0 0 2000 1350" font-family="Helvetica Neue, Helvetica, Arial, sans-serif"><defs><marker id="e00838F" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#00838F"/></marker><marker id="s00838F" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#00838F"/></marker><marker id="e1F6FB8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1F6FB8"/></marker><marker id="s1F6FB8" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#1F6FB8"/></marker><marker id="e2E8B2E" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2E8B2E"/></marker><marker id="s2E8B2E" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2E8B2E"/></marker><marker id="e5A6B7D" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5A6B7D"/></marker><marker id="s5A6B7D" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5A6B7D"/></marker><marker id="e7B3FE4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7B3FE4"/></marker><marker id="s7B3FE4" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#7B3FE4"/></marker><marker id="eD13212" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D13212"/></marker><marker id="sD13212" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#D13212"/></marker><marker id="eE07B00" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#E07B00"/></marker><marker id="sE07B00" viewBox="0 0 10 10" refX="1.5" refY="5" markerWidth="4.2" markerHeight="4.2" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#E07B00"/></marker></defs><rect width="2000" height="1350" fill="#FFFFFF"/>
+<rect x="20" y="250" width="260" height="330" fill="#F7F9FC" stroke="#7D8998" stroke-width="2"/>
+<text x="32" y="276" text-anchor="start" font-size="18" font-weight="600" fill="#5A6B7D">Lab operator</text>
+<rect x="310" y="20" width="1670" height="900" fill="none" stroke="#232F3E" stroke-width="2"/>
+<svg x="310" y="20" width="40" height="40" viewBox="0 0 40 40">
+    <title>Icon-Architecture-Group/32/AWS-Cloud_32</title>
+    <g id="i1-Icon-Architecture-Group/32/AWS-Cloud_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <rect id="i1-Rectangle" fill="#242F3E" x="0" y="0" width="40" height="40"></rect>
+        <path d="M28.993,27.9952689 L11.487,27.9762689 C9.121,27.9742689 7.154,26.1292689 7.012,23.7752689 C7.004,23.6522689 7,23.5262689 7,23.3972689 C7,20.2992689 9.091,19.2872689 10.337,18.9592689 C10.577,18.8962689 10.735,18.6662689 10.707,18.4192689 C10.676,18.1492689 10.659,17.8752689 10.659,17.5962689 C10.659,15.1322689 12.308,12.4822689 14.415,11.5632689 C15.359,11.1502689 16.232,10.9862689 17.023,10.9862689 C19.276,10.9862689 20.867,12.3152689 21.561,13.0332689 C22.329,13.8262689 22.927,14.8382689 23.34,16.0422689 C23.4,16.2192689 23.555,16.3472689 23.74,16.3742689 C23.918,16.4012689 24.109,16.3232689 24.219,16.1712689 C24.807,15.3502689 25.766,14.9822689 26.659,15.2392689 C27.782,15.5602689 28.516,16.7272689 28.62,18.3072689 C28.578,18.5762689 28.759,18.8292689 29.027,18.8772689 C30.222,19.0892689 33,19.9572689 33,23.4402689 C33,27.5892689 29.114,27.9822689 28.993,27.9952689 M29.594,17.9742689 C29.379,16.0672689 28.4,14.6962689 26.934,14.2782689 C25.899,13.9822689 24.811,14.2452689 23.989,14.9502689 C23.553,13.9362689 22.979,13.0602689 22.28,12.3382689 C20.023,10.0052689 16.933,9.37226889 14.014,10.6462689 C11.531,11.7302689 9.659,14.7182689 9.659,17.5962689 C9.659,17.7702689 9.665,17.9432689 9.676,18.1142689 C8.319,18.5732689 6,19.8752689 6,23.3972689 C6,23.5492689 6.004,23.6962689 6.014,23.8382689 C6.188,26.7162689 8.593,28.9732689 11.486,28.9762689 L29.034,28.9932689 C29.084,28.9892689 34,28.5192689 34,23.4402689 C34,19.5022689 31.003,18.3142689 29.594,17.9742689" id="i1-Fill-1" fill="#FFFFFF"></path>
+    </g>
+</svg>
+<text x="360" y="46" text-anchor="start" font-size="18" font-weight="600" fill="#232F3E">AWS Cloud · lab Organization</text>
+<rect x="340" y="80" width="1610" height="820" fill="none" stroke="#00A4A6" stroke-width="2" stroke-dasharray="8,6"/>
+<svg x="340" y="80" width="40" height="40" viewBox="0 0 40 40">
+    <title>Icon-Architecture-Group/32/Region_32</title>
+    <g id="i2-Icon-Architecture-Group/32/Region_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <rect id="i2-Rectangle" fill="#00A4A6" x="0" y="0" width="40" height="40"></rect>
+        <path d="M14,20.026 L14,11.026 L29.293,11.026 L25.146,15.172 C24.951,15.368 24.951,15.684 25.146,15.88 L29.293,20.026 L14,20.026 Z M26.207,15.526 L30.854,10.88 C30.996,10.736 31.039,10.522 30.962,10.335 C30.885,10.148 30.702,10.026 30.5,10.026 L14,10.026 L14,8.97 C14.596,8.76 15.026,8.198 15.026,7.531 C15.026,6.687 14.34,6 13.495,6 C12.65,6 11.963,6.687 11.963,7.531 C11.963,8.201 12.398,8.766 13,8.973 L13,33.026 L10,33.026 L10,34.026 L17,34.026 L17,33.026 L14,33.026 L14,21.026 L30.5,21.026 C30.702,21.026 30.885,20.904 30.962,20.717 C31.039,20.53 30.996,20.316 30.854,20.172 L26.207,15.526 Z" id="i2-Fill-1" fill="#FFFFFF"></path>
+    </g>
+</svg>
+<text x="390" y="106" text-anchor="start" font-size="18" font-weight="600" fill="#00A4A6">Region us-east-1</text>
+<rect x="370" y="140" width="1030" height="740" fill="none" stroke="#E7157B" stroke-width="2"/>
+<svg x="370" y="140" width="40" height="40" viewBox="0 0 40 40">
+    <title>Icon-Architecture-Group/32/AWS-Account_32</title>
+    <g id="i3-Icon-Architecture-Group/32/AWS-Account_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <rect id="i3-Rectangle" fill="#E7157B" x="0" y="0" width="40" height="40"></rect>
+        <path d="M24.5,22 C26.43,22 28,23.57 28,25.5 C28,27.43 26.43,29 24.5,29 C22.57,29 21,27.43 21,25.5 C21,23.57 22.57,22 24.5,22 L24.5,22 Z M24.5,30 C26.981,30 29,27.981 29,25.5 C29,23.019 26.981,21 24.5,21 C22.019,21 20,23.019 20,25.5 C20,27.981 22.019,30 24.5,30 L24.5,30 Z M26.023,10.88 L29.084,17 L22.963,17 L26.023,10.88 Z M22.154,18 L29.893,18 C30.065,18 30.227,17.91 30.318,17.763 C30.409,17.615 30.417,17.432 30.34,17.276 L26.471,9.538 C26.301,9.2 25.746,9.2 25.576,9.538 L21.707,17.276 C21.63,17.432 21.638,17.615 21.729,17.763 C21.82,17.91 21.981,18 22.154,18 L22.154,18 Z M11,23 L18,23 L18,16 L11,16 L11,23 Z M10.5,24 L18.5,24 C18.776,24 19,23.776 19,23.5 L19,15.5 C19,15.224 18.776,15 18.5,15 L10.5,15 C10.224,15 10,15.224 10,15.5 L10,23.5 C10,23.776 10.224,24 10.5,24 L10.5,24 Z M8,32 L32,32 L32,8 L8,8 L8,32 Z M32.5,7 L7.5,7 C7.224,7 7,7.224 7,7.5 L7,32.5 C7,32.776 7.224,33 7.5,33 L32.5,33 C32.776,33 33,32.776 33,32.5 L33,7.5 C33,7.224 32.776,7 32.5,7 L32.5,7 Z" id="i3-Fill-1" fill="#FFFFFF"></path>
+    </g>
+</svg>
+<text x="420" y="166" text-anchor="start" font-size="18" font-weight="600" fill="#E7157B">Member account · &lt;ACCOUNT_MEMBER&gt; (lab-member)</text>
+<rect x="1430" y="140" width="490" height="740" fill="none" stroke="#E7157B" stroke-width="2"/>
+<svg x="1430" y="140" width="40" height="40" viewBox="0 0 40 40">
+    <title>Icon-Architecture-Group/32/AWS-Account_32</title>
+    <g id="i4-Icon-Architecture-Group/32/AWS-Account_32" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <rect id="i4-Rectangle" fill="#E7157B" x="0" y="0" width="40" height="40"></rect>
+        <path d="M24.5,22 C26.43,22 28,23.57 28,25.5 C28,27.43 26.43,29 24.5,29 C22.57,29 21,27.43 21,25.5 C21,23.57 22.57,22 24.5,22 L24.5,22 Z M24.5,30 C26.981,30 29,27.981 29,25.5 C29,23.019 26.981,21 24.5,21 C22.019,21 20,23.019 20,25.5 C20,27.981 22.019,30 24.5,30 L24.5,30 Z M26.023,10.88 L29.084,17 L22.963,17 L26.023,10.88 Z M22.154,18 L29.893,18 C30.065,18 30.227,17.91 30.318,17.763 C30.409,17.615 30.417,17.432 30.34,17.276 L26.471,9.538 C26.301,9.2 25.746,9.2 25.576,9.538 L21.707,17.276 C21.63,17.432 21.638,17.615 21.729,17.763 C21.82,17.91 21.981,18 22.154,18 L22.154,18 Z M11,23 L18,23 L18,16 L11,16 L11,23 Z M10.5,24 L18.5,24 C18.776,24 19,23.776 19,23.5 L19,15.5 C19,15.224 18.776,15 18.5,15 L10.5,15 C10.224,15 10,15.224 10,15.5 L10,23.5 C10,23.776 10.224,24 10.5,24 L10.5,24 Z M8,32 L32,32 L32,8 L8,8 L8,32 Z M32.5,7 L7.5,7 C7.224,7 7,7.224 7,7.5 L7,32.5 C7,32.776 7.224,33 7.5,33 L32.5,33 C32.776,33 33,32.776 33,32.5 L33,7.5 C33,7.224 32.776,7 32.5,7 L32.5,7 Z" id="i4-Fill-1" fill="#FFFFFF"></path>
+    </g>
+</svg>
+<text x="1480" y="166" text-anchor="start" font-size="18" font-weight="600" fill="#E7157B">FMS admin · &lt;ACCOUNT_ADMIN&gt; (lab-admin)</text>
+<svg x="122.0" y="372.0" width="56" height="56" viewBox="0 0 48 48">
+    <title>Icon-Resource/General-Resource/Res_Client_48_Light</title>
+    <g id="i5-Icon-Resource/General-Resource/Res_Client_48" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M42.299,38.773 L42.299,40.696 C42.299,41.134 41.945,41.49 41.506,41.49 L30.762,41.49 C30.323,41.49 29.968,41.134 29.968,40.696 L29.968,38.773 C29.968,38.335 30.323,37.98 30.762,37.98 L41.506,37.98 C41.945,37.98 42.299,38.335 42.299,38.773 L42.299,38.773 Z M43.797,42.399 C43.797,42.754 43.508,43.044 43.153,43.044 L4.645,43.044 C4.289,43.044 4,42.754 4,42.399 L4,37.011 C4,36.656 4.289,36.367 4.645,36.367 L43.153,36.367 C43.508,36.367 43.797,36.656 43.797,37.011 L43.797,42.399 Z M43.153,34.367 L4.645,34.367 C3.187,34.367 2,35.553 2,37.011 L2,42.399 C2,43.857 3.187,45.044 4.645,45.044 L43.153,45.044 C44.611,45.044 45.797,43.857 45.797,42.399 L45.797,37.011 C45.797,35.553 44.611,34.367 43.153,34.367 L43.153,34.367 Z M7.501,27.21 L40.264,27.21 L40.264,7.502 L7.501,7.502 L7.501,27.21 Z M40.842,5.502 L6.924,5.502 C6.14,5.502 5.501,6.139 5.501,6.923 L5.501,27.788 C5.501,28.572 6.14,29.21 6.924,29.21 L40.842,29.21 C41.626,29.21 42.264,28.572 42.264,27.788 L42.264,6.923 C42.264,6.139 41.626,5.502 40.842,5.502 L40.842,5.502 Z M43.797,30.067 C43.797,30.422 43.508,30.711 43.153,30.711 L4.645,30.711 C4.289,30.711 4,30.422 4,30.067 L4,4.644 C4,4.289 4.289,4 4.645,4 L43.153,4 C43.508,4 43.797,4.289 43.797,4.644 L43.797,30.067 Z M43.153,2 L4.645,2 C3.187,2 2,3.186 2,4.644 L2,30.067 C2,31.525 3.187,32.711 4.645,32.711 L43.153,32.711 C44.611,32.711 45.797,31.525 45.797,30.067 L45.797,4.644 C45.797,3.186 44.611,2 43.153,2 L43.153,2 Z" id="i5-Fill-3" fill="#232F3D"></path>
+    </g>
+</svg>
+<text x="150" y="450.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">deploy_lab.py</text>
+<text x="150" y="469.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">SigV4-signed GET</text>
+<text x="150" y="488.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">(urllib + botocore)</text>
+<rect x="37" y="526" width="225" height="34" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="150" y="540" text-anchor="middle" font-size="12" font-weight="600" fill="#5A6B7D">unsigned GET →</text>
+<text x="150" y="555" text-anchor="middle" font-size="12" font-weight="600" fill="#5A6B7D">403 Missing Authentication Token</text>
+<svg x="472.0" y="372.0" width="56" height="56" viewBox="0 0 80 80">
+<g id="i6-Icon-Architecture/64/Arch_Amazon-API-Gateway_64">
+<g id="i6-Icon-Architecture-BG/64/Networking-Content-Delivery">
+<rect id="i6-Rectangle" width="80" height="80" fill="#8C4FFF"/>
+</g>
+<g id="i6-Icon-Service/64/Amazon-API-Gateway_64">
+<path id="i6-Amazon-API-Gateway_Icon_64_Squid" fill-rule="evenodd" clip-rule="evenodd" d="M34.065 55.6324H37V53.6153H34.065V55.6324ZM39 55.6324H42V53.6153H39V55.6324ZM27 14.6295L14 21.0821V61.1934L27 65.5896V14.6295ZM29 27.3934V53.6153H32V55.6324H29V66.9915C29 67.3162 28.845 67.6208 28.584 67.8104C28.412 67.9355 28.207 68 28 68C27.894 68 27.786 67.9829 27.682 67.9476L12.682 62.8756C12.274 62.7375 12 62.3522 12 61.9196V20.4537C12 20.0705 12.217 19.7185 12.559 19.5491L27.559 12.1041C27.868 11.9498 28.235 11.9679 28.528 12.1525C28.821 12.3361 29 12.6598 29 13.0087V25.3764H32V27.3934H29ZM44 55.6324H47V53.6153H44V55.6324ZM44.065 27.3934H47V25.3764H44.065V27.3934ZM39.065 27.3934H42V25.3764H39.065V27.3934ZM34.065 27.3934H37V25.3764H34.065V27.3934ZM66 21.0821L53 14.6295V65.5896L66 61.1934V21.0821ZM68 61.9196C68 62.3522 67.726 62.7375 67.318 62.8756L52.318 67.9476C52.214 67.9829 52.106 68 52 68C51.793 68 51.588 67.9355 51.416 67.8104C51.155 67.6208 51 67.3162 51 66.9915V55.6324H49.065V53.6153H51V27.3934H49.065V25.3764H51V13.0087C51 12.6598 51.179 12.3361 51.472 12.1525C51.765 11.9679 52.131 11.9498 52.441 12.1041L67.441 19.5491C67.783 19.7185 68 20.0705 68 20.4537V61.9196ZM42.934 33.8067L41.066 33.0826L36.066 46.1935L37.934 46.9176L42.934 33.8067ZM49.707 40.2089C50.098 39.8145 50.098 39.1761 49.707 38.7828L45.707 34.7487L44.293 36.1747L47.586 39.4958L44.293 42.8169L45.707 44.243L49.707 40.2089ZM34.293 44.243L30.293 40.2089C29.902 39.8145 29.902 39.1761 30.293 38.7828L34.293 34.7487L35.707 36.1747L32.414 39.4958L35.707 42.8169L34.293 44.243Z" fill="white"/>
+</g>
+</g>
+</svg>
+<text x="500" y="450.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">net038-api (REGIONAL)</text>
+<text x="500" y="469.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">stage test</text>
+<text x="500" y="488.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">tag fms-scope=net038</text>
+<rect x="420" y="540" width="170" height="80" rx="8" fill="#FFF4E5" stroke="#E07B00" stroke-width="2"/>
+<text x="505.0" y="566.9" text-anchor="middle" font-size="15" font-weight="700" fill="#ED7100">auth AWS_IAM</text>
+<text x="505.0" y="585.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">GET /</text>
+<text x="505.0" y="603.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">GET /health</text>
+<rect x="660" y="200" width="420" height="420" rx="8" fill="#7B3FE4" fill-opacity="0.07" stroke="#7B3FE4" stroke-width="2" stroke-dasharray="6,4"/>
+<text x="674" y="222" text-anchor="start" font-size="16" font-weight="700" fill="#6A35D9">Stage web ACL (one at a time)</text>
+<rect x="680" y="240" width="380" height="120" rx="8" fill="#FDF0EE" stroke="#D13212" stroke-width="2"/>
+<text x="870.0" y="277.9" text-anchor="middle" font-size="15" font-weight="700" fill="#D13212">FMManagedWebACLV2-net038-kill-switch-…</text>
+<text x="870.0" y="296.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">pre 1: net038-block-all  COUNT ⇄ NONE</text>
+<text x="870.0" y="314.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">pre 2: net038-test-rule  NONE</text>
+<text x="870.0" y="332.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">default Allow</text>
+<rect x="680" y="380" width="380" height="105" rx="8" fill="#F7F3FF" stroke="#8C4FFF" stroke-width="2"/>
+<text x="870.0" y="410.4" text-anchor="middle" font-size="15" font-weight="700" fill="#232F3E">net038-team-webacl (account-owned)</text>
+<text x="870.0" y="429.4" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">associated at deploy · empty · default Allow</text>
+<text x="870.0" y="447.4" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">replaced only when replace = on</text>
+<text x="870.0" y="465.4" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T6 retrofit: FMS inserts PREFMManaged-* inside</text>
+<rect x="717" y="506" width="306" height="34" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="870" y="520" text-anchor="middle" font-size="12" font-weight="600" fill="#D13212">T5 swaps pre 1 for net038-block-all-notexact</text>
+<text x="870" y="535" text-anchor="middle" font-size="12" font-weight="600" fill="#D13212">NOT(UriPath EXACTLY /test/health) → Block</text>
+<rect x="1150" y="360" width="210" height="90" rx="8" fill="#F1F8F1" stroke="#2E8B2E" stroke-width="2"/>
+<text x="1255.0" y="400.9" text-anchor="middle" font-size="15" font-weight="700" fill="#232F3E">MOCK integration</text>
+<text x="1255.0" y="419.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">200 {"ok":true}</text>
+<rect x="680" y="690" width="300" height="100" rx="8" fill="#E6F6F7" stroke="#00838F" stroke-width="2"/>
+<text x="830.0" y="726.9" text-anchor="middle" font-size="15" font-weight="700" fill="#232F3E">AWS Config recorder</text>
+<text x="830.0" y="745.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">all types except IAM</text>
+<text x="830.0" y="763.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">records AWS::ApiGateway::Stage</text>
+<rect x="1020" y="690" width="340" height="100" rx="8" fill="#FFFFFF" stroke="#7D8998" stroke-width="2"/>
+<text x="1190.0" y="726.9" text-anchor="middle" font-size="15" font-weight="700" fill="#232F3E">CloudWatch AWS/WAFV2</text>
+<text x="1190.0" y="745.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">CountedRequests / BlockedRequests</text>
+<text x="1190.0" y="763.9" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">per rule group rule</text>
+<svg x="1647.0" y="272.0" width="56" height="56" viewBox="0 0 80 80">
+    <title>Icon-Architecture/64/Arch_AWS-Firewall-Manager_64</title>
+    <g id="i7-Icon-Architecture/64/Arch_AWS-Firewall-Manager_64" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <g id="i7-Icon-Architecture-BG/64/Security-Identity-Compliance" fill="#DD344C">
+            <rect id="i7-Rectangle" x="0" y="0" width="80" height="80"></rect>
+        </g>
+        <path d="M63,40 C61.346,40 60,38.654 60,37 C60,35.346 61.346,34 63,34 C64.654,34 66,35.346 66,37 C66,38.654 64.654,40 63,40 M68,37 C68,34.243 65.757,32 63,32 C62.91,32 62.826,32.022 62.736,32.026 C62.181,30.607 61.507,29.247 60.714,27.975 L59.017,29.033 C59.704,30.135 60.298,31.31 60.793,32.536 C59.146,33.355 58,35.039 58,37 C58,39.547 59.922,41.632 62.388,41.938 C62.206,46.526 60.698,50.871 57.966,54.551 L59.571,55.743 C62.594,51.674 64.241,46.858 64.394,41.778 C66.47,41.169 68,39.27 68,37 M56,26 C54.346,26 53,24.654 53,23 C53,21.346 54.346,20 56,20 C57.654,20 59,21.346 59,23 C59,24.654 57.654,26 56,26 M61,23 C61,20.243 58.757,18 56,18 C53.243,18 51,20.243 51,23 C51,25.757 53.243,28 56,28 C58.757,28 61,25.757 61,23 M27,19 C27,17.346 28.346,16 30,16 C31.654,16 33,17.346 33,19 C33,20.654 31.654,22 30,22 C28.346,22 27,20.654 27,19 M35,19 C35,16.243 32.757,14 30,14 C27.243,14 25,16.243 25,19 C25,21.757 27.243,24 30,24 C32.757,24 35,21.757 35,19 M36.228,18.473 L35.927,16.496 C41.209,15.694 46.68,16.652 51.317,19.149 L50.368,20.91 C46.11,18.616 41.084,17.736 36.228,18.473 M20,36 C20,37.654 18.654,39 17,39 C15.346,39 14,37.654 14,36 C14,34.346 15.346,33 17,33 C18.654,33 20,34.346 20,36 M25.343,23.262 L24.091,21.702 C20.994,24.185 18.551,27.389 16.956,31.004 C14.22,31.028 12,33.258 12,36 C12,37.983 13.17,39.686 14.848,40.493 C14.844,40.667 14.828,40.838 14.828,41.013 C14.828,48.186 17.94,55.008 23.367,59.73 L24.68,58.221 C19.69,53.879 16.828,47.607 16.828,41.013 C16.828,41.003 16.829,40.993 16.829,40.983 C16.887,40.985 16.941,41 17,41 C19.757,41 22,38.757 22,36 C22,33.939 20.746,32.167 18.961,31.403 C20.428,28.247 22.612,25.451 25.343,23.262 M51.576,56.623 C49.946,62.91 42.113,64.55 39.699,64.911 C39.103,62.887 37.749,56.935 40.391,51.248 C40.558,50.895 40.733,50.542 40.929,50.192 C42.435,47.5 43.649,44.986 43.253,41.489 C43.058,39.762 41.965,37.306 40.921,35.281 C43.748,37.709 47.199,42.343 45.97,50 C45.904,50.409 46.097,50.816 46.455,51.023 C46.813,51.232 47.262,51.197 47.584,50.938 C47.682,50.859 49.694,49.194 50.573,45.12 C51.787,46.671 53.268,50.06 51.576,56.623 M29.566,49.746 C29.654,49.596 29.742,49.446 29.843,49.29 C31.906,46.056 31.155,41.546 30.496,39.075 C32.375,40.086 34.082,42.637 34.689,43.764 C34.878,44.111 35.242,44.313 35.648,44.286 C36.043,44.255 36.382,43.995 36.514,43.622 C38.396,38.271 37.197,34.372 35.829,32.016 C36.359,32.265 36.843,32.561 37.291,32.895 C38.399,34.704 40.998,39.351 41.267,41.715 C41.596,44.625 40.565,46.746 39.182,49.218 C38.964,49.61 38.767,50.002 38.579,50.4 C36.05,55.845 36.77,61.366 37.458,64.27 C35.248,63.229 33.396,61.945 32.188,61.103 C28.542,58.569 27.383,53.592 29.566,49.746 M50.355,42.256 C50.062,42.096 49.707,42.092 49.41,42.248 C49.113,42.403 48.915,42.697 48.88,43.03 C48.752,44.27 48.506,45.304 48.215,46.153 C47.833,35.889 39.386,31.717 38.516,31.315 C37.077,30.236 35.354,29.524 33.239,29.154 C32.798,29.075 32.353,29.307 32.162,29.718 C31.971,30.127 32.08,30.616 32.427,30.907 C32.61,31.062 36.517,34.441 35.21,40.865 C33.889,39.046 31.646,36.65 29,36.65 C28.67,36.65 28.362,36.813 28.176,37.085 C27.989,37.357 27.948,37.704 28.067,38.012 C28.093,38.076 30.529,44.497 28.161,48.208 C28.048,48.383 27.944,48.557 27.81,48.787 C25.138,53.496 26.561,59.627 31.046,62.745 C32.665,63.873 35.373,65.761 38.662,66.941 L38.662,66.94 C38.769,66.978 38.881,67 39,67 C39.03,67 39.081,66.999 39.111,66.996 C40.353,66.883 51.303,65.647 53.513,57.124 C56.446,45.741 50.605,42.393 50.355,42.256" id="i7-AWS-Firewall-Manager_Icon_64_Squid" fill="#FFFFFF"></path>
+    </g>
+</svg>
+<text x="1675" y="222.0" text-anchor="middle" font-size="15" font-weight="600" fill="#232F3E">FMS policy net038-kill-switch</text>
+<text x="1675" y="241.0" text-anchor="middle" font-size="15" font-weight="600" fill="#232F3E">WAFV2 · AWS::ApiGateway::Stage</text>
+<text x="1675" y="260.0" text-anchor="middle" font-size="15" font-weight="600" fill="#232F3E">scope: member account + tag</text>
+<svg x="1526.0" y="536.0" width="48" height="48" viewBox="0 0 48 48">
+    <title>Icon-Resource/Security-Identity-and-Compliance/Res_AWS-WAF_Rule_48</title>
+    <g id="i8-Icon-Resource/Security-Identity-and-Compliance/Res_AWS-WAF_Rule_48" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M2,2 L2,16 L2,17 L2,30 L2,31 L2,46 L46,46 L46,2 L2,2 Z M4,16.001 L44.001,16.001 L44.001,4 L4,4 L4,16.001 Z M4,30 L44.001,30 L44.001,18 L4,18 L4,30 Z M4,44.001 L44.001,44.001 L44.001,32 L4,32 L4,44.001 Z M35.151,11.008 L32.578,9.184 L31.422,10.816 L35.371,13.617 L40.707,8.28 L39.293,6.866 L35.151,11.008 Z M35.151,25.008 L32.578,23.184 L31.422,24.816 L35.371,27.617 L40.707,22.281 L39.293,20.867 L35.151,25.008 Z M36,36.646 L33.647,34.293 L32.233,35.707 L34.586,38.06 L32.233,40.414 L33.647,41.829 L36,39.475 L38.354,41.829 L39.768,40.414 L37.414,38.06 L39.768,35.707 L38.354,34.293 L36,36.646 Z" id="i8-Fill-1" fill="#DD344C"></path>
+    </g>
+</svg>
+<text x="1550" y="606.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">net038-block-all</text>
+<text x="1550" y="625.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">UriPath size ≥ 0 → Block</text>
+<svg x="1776.0" y="536.0" width="48" height="48" viewBox="0 0 48 48">
+    <title>Icon-Resource/Security-Identity-and-Compliance/Res_AWS-WAF_Rule_48</title>
+    <g id="i9-Icon-Resource/Security-Identity-and-Compliance/Res_AWS-WAF_Rule_48" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M2,2 L2,16 L2,17 L2,30 L2,31 L2,46 L46,46 L46,2 L2,2 Z M4,16.001 L44.001,16.001 L44.001,4 L4,4 L4,16.001 Z M4,30 L44.001,30 L44.001,18 L4,18 L4,30 Z M4,44.001 L44.001,44.001 L44.001,32 L4,32 L4,44.001 Z M35.151,11.008 L32.578,9.184 L31.422,10.816 L35.371,13.617 L40.707,8.28 L39.293,6.866 L35.151,11.008 Z M35.151,25.008 L32.578,23.184 L31.422,24.816 L35.371,27.617 L40.707,22.281 L39.293,20.867 L35.151,25.008 Z M36,36.646 L33.647,34.293 L32.233,35.707 L34.586,38.06 L32.233,40.414 L33.647,41.829 L36,39.475 L38.354,41.829 L39.768,40.414 L37.414,38.06 L39.768,35.707 L38.354,34.293 L36,36.646 Z" id="i9-Fill-1" fill="#DD344C"></path>
+    </g>
+</svg>
+<text x="1800" y="606.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">net038-test-rule</text>
+<text x="1800" y="625.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">header x-net038-test</text>
+<svg x="1651.0" y="736.0" width="48" height="48" viewBox="0 0 48 48">
+    <title>Icon-Resource/Security-Identity-and-Compliance/Res_AWS-WAF_Rule_48</title>
+    <g id="i10-Icon-Resource/Security-Identity-and-Compliance/Res_AWS-WAF_Rule_48" stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
+        <path d="M2,2 L2,16 L2,17 L2,30 L2,31 L2,46 L46,46 L46,2 L2,2 Z M4,16.001 L44.001,16.001 L44.001,4 L4,4 L4,16.001 Z M4,30 L44.001,30 L44.001,18 L4,18 L4,30 Z M4,44.001 L44.001,44.001 L44.001,32 L4,32 L4,44.001 Z M35.151,11.008 L32.578,9.184 L31.422,10.816 L35.371,13.617 L40.707,8.28 L39.293,6.866 L35.151,11.008 Z M35.151,25.008 L32.578,23.184 L31.422,24.816 L35.371,27.617 L40.707,22.281 L39.293,20.867 L35.151,25.008 Z M36,36.646 L33.647,34.293 L32.233,35.707 L34.586,38.06 L32.233,40.414 L33.647,41.829 L36,39.475 L38.354,41.829 L39.768,40.414 L37.414,38.06 L39.768,35.707 L38.354,34.293 L36,36.646 Z" id="i10-Fill-1" fill="#DD344C"></path>
+    </g>
+</svg>
+<text x="1675" y="806.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">net038-block-all-notexact</text>
+<text x="1675" y="825.0" text-anchor="middle" font-size="15" font-weight="400" fill="#232F3E">customer rule shape (T5)</text>
+<path d="M185,400 L468,400" fill="none" stroke="#E07B00" stroke-width="3.5" stroke-linejoin="round" marker-end="url(#eE07B00)"/>
+<circle cx="330" cy="400" r="16" fill="#E07B00" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="330" y="406" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">1</text>
+<rect x="259" y="360" width="141" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="330" y="375" text-anchor="middle" font-size="13" font-weight="600" fill="#E07B00">HTTPS GET (signed)</text>
+<path d="M532,400 L656,400" fill="none" stroke="#1F6FB8" stroke-width="3.5" stroke-linejoin="round" marker-end="url(#e1F6FB8)"/>
+<circle cx="600" cy="400" r="16" fill="#1F6FB8" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="600" y="406" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">2</text>
+<path d="M1080,405 L1146,405" fill="none" stroke="#2E8B2E" stroke-width="3.5" stroke-linejoin="round" marker-end="url(#e2E8B2E)"/>
+<circle cx="1113" cy="405" r="16" fill="#2E8B2E" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="1113" y="411" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">3</text>
+<path d="M680,270 L640,270 L640,230 L150,230 L150,366" fill="none" stroke="#D13212" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="9,6" marker-end="url(#eD13212)"/>
+<circle cx="400" cy="230" r="16" fill="#D13212" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="400" y="236" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">4</text>
+<rect x="253" y="190" width="294" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="400" y="205" text-anchor="middle" font-size="13" font-weight="600" fill="#D13212">403 {"message":"Forbidden"} (WAF Block)</text>
+<path d="M1640,290 L1500,290 L1500,300 L1064,300" fill="none" stroke="#7B3FE4" stroke-width="3.5" stroke-linejoin="round" marker-end="url(#e7B3FE4)"/>
+<circle cx="1280" cy="300" r="16" fill="#7B3FE4" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="1280" y="306" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">5</text>
+<rect x="1129" y="260" width="301" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="1280" y="275" text-anchor="middle" font-size="13" font-weight="600" fill="#7B3FE4">put-policy → create / associate / update</text>
+<path d="M830,790 L830,850 L1415,850 L1415,330 L1640,330" fill="none" stroke="#00838F" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="9,6" marker-end="url(#e00838F)"/>
+<circle cx="1415" cy="640" r="16" fill="#00838F" stroke="#FFFFFF" stroke-width="2.5"/>
+<text x="1415" y="646" text-anchor="middle" font-size="17" font-weight="700" fill="#FFFFFF">6</text>
+<rect x="1047" y="825" width="207" height="20" rx="4" fill="#FFFFFF" fill-opacity="0.92"/>
+<text x="1150" y="840" text-anchor="middle" font-size="13" font-weight="600" fill="#00838F">in-scope stage → compliance</text>
+<path d="M1550,532 L1550,450 L1660,450 L1660,340" fill="none" stroke="#5A6B7D" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="9,6" marker-end="url(#e5A6B7D)"/>
+<path d="M1800,532 L1800,450 L1690,450 L1690,340" fill="none" stroke="#5A6B7D" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="9,6" marker-end="url(#e5A6B7D)"/>
+<path d="M1675,732 L1675,456" fill="none" stroke="#5A6B7D" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="9,6" marker-end="url(#e5A6B7D)"/>
+<path d="M1060,620 L1060,655 L1190,655 L1190,686" fill="none" stroke="#5A6B7D" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="9,6" marker-end="url(#e5A6B7D)"/>
+<rect x="20" y="945" width="620" height="165" rx="8" fill="#FFF4E5" stroke="#ED7100" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="330.0" y="975" text-anchor="middle" font-size="15" font-weight="700" fill="#ED7100">Access gate</text>
+<text x="330.0" y="1003" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">Every method uses AWS_IAM: unsigned → 403 Missing Authentication Token</text>
+<text x="330.0" y="1021" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">WAF runs before IAM auth: a WAF block is 403 Forbidden</text>
+<text x="330.0" y="1039" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">Only lab-member credentials can call the stage</text>
+<rect x="670" y="945" width="600" height="165" rx="8" fill="#FDF1F7" stroke="#E7157B" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="970.0" y="975" text-anchor="middle" font-size="15" font-weight="700" fill="#B0105C">Kill switch design under test</text>
+<text x="970.0" y="1003" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">Block-all is first in preProcess, override COUNT (armed)</text>
+<text x="970.0" y="1021" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">Event = one put-policy: COUNT → NONE; rollback = NONE → COUNT</text>
+<text x="970.0" y="1039" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">Measured: time from put-policy to the first 403 / 200</text>
+<rect x="1300" y="945" width="680" height="245" rx="8" fill="#FDF0EE" stroke="#D13212" stroke-width="1.5" stroke-dasharray="5,4"/>
+<text x="1640.0" y="975" text-anchor="middle" font-size="15" font-weight="700" fill="#D13212">Test map</text>
+<text x="1640.0" y="1003" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T0  customer state (remediation off, replace off): 0 violators for 693 s — PASS</text>
+<text x="1640.0" y="1021" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T1  remediation on, replace off: team web ACL kept, 200 — PASS</text>
+<text x="1640.0" y="1039" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T2  armed COUNT + replace: FMManagedWebACLV2 associated in 152 s, 200 — PASS</text>
+<text x="1640.0" y="1057" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T3  flip COUNT → NONE: first 403 Forbidden after 95 s — PASS</text>
+<text x="1640.0" y="1075" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T4  rollback NONE → COUNT: first 200 after 107 s — PASS</text>
+<text x="1640.0" y="1093" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T5  NOT(UriPath EXACTLY /test/health): / 403, /health 200 — PASS</text>
+<text x="1640.0" y="1111" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T6  retrofit: FMS rule groups inside team web ACL in 127 s; rollback 175 s — PASS</text>
+<text x="1640.0" y="1129" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T7  rule action Block ⇄ Count in the rule group: 15 s / 11 s — PASS</text>
+<text x="1640.0" y="1147" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">T8  second WAF policy on the same stage: no effect in 10 min — INCONCLUSIVE</text>
+<text x="1640.0" y="1165" text-anchor="middle" font-size="14" font-weight="400" fill="#232F3E">CloudTrail: PutPolicy → UpdateWebACL 75–95 s; WAF +~10 s</text>
+<rect x="20" y="1218" width="1960" height="112" rx="8" fill="#F7F9FC" stroke="#D5DBE3"/>
+<path d="M42.0,1254.0 L82.0,1254.0" stroke="#E07B00" stroke-width="3.5" marker-end="url(#eE07B00)"/>
+<text x="96.0" y="1260.0" text-anchor="start" font-size="16" font-weight="400" fill="#232F3E">signed request from the operator</text>
+<path d="M682.0,1254.0 L722.0,1254.0" stroke="#1F6FB8" stroke-width="3.5" marker-end="url(#e1F6FB8)"/>
+<text x="736.0" y="1260.0" text-anchor="start" font-size="16" font-weight="400" fill="#232F3E">web ACL evaluation</text>
+<path d="M1322.0,1254.0 L1362.0,1254.0" stroke="#2E8B2E" stroke-width="3.5" marker-end="url(#e2E8B2E)"/>
+<text x="1376.0" y="1260.0" text-anchor="start" font-size="16" font-weight="400" fill="#232F3E">allowed → MOCK 200</text>
+<path d="M42.0,1294.0 L82.0,1294.0" stroke="#D13212" stroke-width="3.5" marker-end="url(#eD13212)"/>
+<text x="96.0" y="1300.0" text-anchor="start" font-size="16" font-weight="400" fill="#232F3E">WAF Block → 403 Forbidden</text>
+<path d="M682.0,1294.0 L722.0,1294.0" stroke="#7B3FE4" stroke-width="3.5" marker-end="url(#e7B3FE4)"/>
+<text x="736.0" y="1300.0" text-anchor="start" font-size="16" font-weight="400" fill="#232F3E">FMS remediation (create / replace / update)</text>
+<path d="M1322.0,1294.0 L1362.0,1294.0" stroke="#00838F" stroke-width="3.5" marker-end="url(#e00838F)"/>
+<text x="1376.0" y="1300.0" text-anchor="start" font-size="16" font-weight="400" fill="#232F3E">Config discovery → FMS compliance</text>
+</svg>

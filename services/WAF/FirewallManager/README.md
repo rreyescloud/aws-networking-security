@@ -22,4 +22,4 @@ Key highlights:
 
 ## Scenarios
 
-(Coming soon)
+- **[NET-038](scenarios/NET-038_fms_block_all_playbook_apigw_stage_staged_rollout/)** — "Block all traffic" incident playbook for API Gateway stages: a pre-staged kill switch (block rule group first in preProcess with override COUNT, flip to NONE during the event; why the block would not land today: group not in the policy, replace and remediation off, Config scope, `NOT(EXACTLY)` exception) · Insurance · *Case analysis*

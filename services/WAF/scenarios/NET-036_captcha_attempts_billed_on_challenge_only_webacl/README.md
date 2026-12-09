@@ -1,10 +1,14 @@
 # NET-036 — CAPTCHA Attempts Billed on a Challenge-Only Web ACL: a Solver Service Reuses the Interstitial Context
 
-**Tier:** Case analysis
-**Status:** Analysis completed on 2026-12-03 from the customer's aggregated metrics and log sample, then verified read-only against the account configuration, CloudWatch metrics and CloudTrail. The verification found that one web ACL did serve CAPTCHA during the first billed period. The exact metering mechanism is with the service team. Not yet replicated in a lab.
+**Tier:** Lab
+**Status:** Analysis completed on 2026-12-03 from the customer's aggregated metrics and log sample, then verified read-only against the account configuration, CloudWatch metrics and CloudTrail. The verification found that one web ACL did serve CAPTCHA during the first billed period. Replicated in a lab on 2026-12-03/04 (CloudFront + CLOUDFRONT web ACL + private S3 origin): CAPTCHA submissions made with the identifiers of a Challenge-only rule are metered as `CaptchasAttempted` on that rule with `CaptchaRequests = 0`. The exact metered call is with the service team.
 **Services:** AWS WAF (Challenge action, CAPTCHA metering, token management, JA4 fingerprint, rate-based custom keys) · CloudFront · CloudWatch metrics · Billing
 
-Architecture diagram: [`architecture.drawio`](architecture.drawio) · Explainer: [`explainers/explainer.html`](explainers/explainer.html) · Protocol walkthrough: [`explainers/protocol-explorer.html`](explainers/protocol-explorer.html)
+![NET-036 architecture](architecture.png)
+
+`diagram.py` regenerates this view.
+
+Explainer: [`explainers/explainer.html`](explainers/explainer.html) · Protocol walkthrough: [`explainers/protocol-explorer.html`](explainers/protocol-explorer.html) · Browser vs solver + JA4: [`explainers/protocol-explorer-browser-vs-solver.html`](explainers/protocol-explorer-browser-vs-solver.html)
 
 ## Business Context — Public Sector — judicial organization running public case-management portals
 
@@ -54,7 +58,7 @@ CloudTrail                               CAPTCHA rules removed from web ACL B at
 - **A — Solver service.** The client sends the interstitial context to a third-party "AWS WAF solver". The solver calls the CAPTCHA puzzle and/or verification endpoints with that context. Each call is metered as a CAPTCHA attempt on the customer's web ACL.
 - **B — Metering defect.** Solved Challenges are also counted as CAPTCHA attempts.
 
-The quiet weeks rule out B: up to ~195 k solved Challenges per day create fewer than 2 k CAPTCHA attempts. A is the working explanation. The service team confirms the exact metered call; the public documentation does not cover a web ACL without a CAPTCHA action.
+The quiet weeks rule out B: up to ~195 k solved Challenges per day create fewer than 2 k CAPTCHA attempts. A is the working explanation, and the lab reproduces it (T6 below): three wrong CAPTCHA submissions with the Challenge-page identifiers added `CaptchasAttempted` +3 on the Challenge rule, with `CaptchaRequests = 0`. The service team confirms the exact metered call; the public documentation does not cover a web ACL without a CAPTCHA action.
 
 **Why no setting stops it.** There is no documented option to disable CAPTCHA per web ACL or to reject CAPTCHA solutions. `TokenDomains` only controls which domains accept the token; it does not restrict who calls the AWS endpoints.
 
@@ -88,24 +92,43 @@ Stop serving the interstitial to the bot. A 403 carries no context, so the solve
 
 ## Lab Reproduction Notes
 
-No lab yet. A REGIONAL web ACL on a fixed-response ALB reproduces the metrics model (same metric names as CLOUDFRONT scope). The solver behavior is not reproduced with third-party solver services; step 6 tests the attribution with the official CAPTCHA JavaScript API only. Cost drivers: ALB hours and web ACL/rule fees.
+![NET-036 lab topology](lab-topology.png)
+
+`diagram.py` / `lab_diagram.py` regenerates this view.
+
+`lab/deploy_lab.py` builds the CloudFront path of the case in one lab account: a CloudFront distribution (alias, ACM certificate SNI-only, redirect-to-https) with a CLOUDFRONT-scope web ACL and a private S3 origin behind Origin Access Control. The web ACL has a priority-0 gate that blocks every source except the operator `/32`, the `CHAL_HTML` Challenge rule on `/app/` HTML pages (immunity 28800 s), no `CaptchaConfig` and no CAPTCHA action. A Bot Control rule group in Count, with a scope-down that never matches, only provides the application integration URL. AWS WAF logs, CloudFront standard logs v2 and S3 access logs are on.
+
+No third-party solver is used or emulated. Every CAPTCHA attempt comes from the official AWS WAF scripts.
+
+| Test | What it does | Result |
+|---|---|---|
+| T0a | Probe Lambda from another source IP requests `/app/` | `403` with `x-lab-gate`: the gate works |
+| T0b | `/app/` without a token | `202`, `x-amzn-waf-action: challenge`, `gokuProps` and `challenge.js` from the token host |
+| T1 | 8 headless browser sessions solve the Challenge | `ChallengesAttempted` +8, `RequestsWithValidChallengeToken` +8, `CaptchasAttempted` 0: Challenge solves do not create CAPTCHA attempts |
+| T2 | CAPTCHA JavaScript API (API key for the lab domain), 3 wrong answers | 3 `POST …/verify` to the SDK CAPTCHA host; no `CaptchasAttempted` on the web ACL |
+| T4 | Block rule for the bot profile before the Challenge | `403` without `gokuProps`: the client receives no web ACL context |
+| T5 | Temporary `CAPT_ACTION` rule (comparison) | `405` CAPTCHA page with the same web ACL identifiers as the `202` page; only the host differs (`token.awswaf.com` vs `captcha.awswaf.com`) |
+| T6 | Fresh `202` page, official `captcha.js` loaded from the matching `captcha.awswaf.com` host, 3 wrong answers | `CaptchasAttempted` +3 on `CHAL_HTML`, `CaptchaRequests` 0, `ChallengesAttempted` +1: the case signature, reproduced |
+
+The token and CAPTCHA calls go straight from the client to `awswaf.com`. They do not appear in the AWS WAF or CloudFront logs of the distribution; they show up only in the `AWS/WAFV2` metrics.
 
 ### Replication Method — CLI-first
 
-⚠️ Run only in a lab account. Placeholders are in `<...>`.
+⚠️ Run only in a lab account. Placeholders are in `<...>`. `deploy_lab.py` runs the same steps and prints the equivalent `aws` command for each one.
 
 | # | Phase | Command | Expected |
 |---|---|---|---|
-| 1 | Build | `aws elbv2 create-load-balancer --name lab-chal-alb --subnets <subnet-a> <subnet-b> --security-groups <sg-web>`; `aws elbv2 create-listener … --default-actions 'Type=fixed-response,FixedResponseConfig={StatusCode=200,ContentType=text/html,MessageBody=<html>ok</html>}'` | ALB ARN and DNS name |
-| 2 | Build | `aws wafv2 create-web-acl --scope REGIONAL --name webacl-portal --default-action Allow={} --rules file://rules-challenge.json …` (one Challenge rule, `UriPath` starts with `/app`) | Web ACL ARN |
-| 3 | Build | `aws wafv2 associate-web-acl …`; `aws wafv2 get-web-acl … --query '{captchaRules:WebACL.Rules[?Action.Captcha].Name,captchaConfig:WebACL.CaptchaConfig,integrationUrl:ApplicationIntegrationURL}'` | `[]`, `null`, integration URL |
-| 4 | Verify | `curl -s -o /tmp/chal.html -w '%{http_code}\n' http://<alb-dns>/app`; `grep -oE 'gokuProps\|challenge\.js' /tmp/chal.html` | `202` and the context markers |
-| 5 | Verify | Open `/app` in 20 private browser windows; `aws cloudwatch get-metric-statistics --namespace AWS/WAFV2 --metric-name CaptchasAttempted …` (also `ChallengesAttempted`, `CaptchaRequests`) | `ChallengesAttempted > 0`, `CaptchasAttempted = 0` (rules out B). 📸 `lab/evidence/05-baseline.png` |
-| 6 | Break | `aws wafv2 create-api-key --scope REGIONAL --token-domains <alb-dns>`; test page loads `<integrationUrl>/jsapi.js`, `AwsWafCaptcha.renderCaptcha(...)`, submit 10 wrong answers | Check whether `CaptchasAttempted` rises with `CaptchaRequests = 0`. 📸 `lab/evidence/06-symptom.png` |
-| 7 | Fix | `aws wafv2 update-web-acl … --rules file://rules-fixed.json` (priority-0 Block: `user-agent` + path; production adds `JA4Fingerprint`, starts in Count) | `NextLockToken` |
-| 8 | Verify | `curl -A 'lab-bot/1.0' … /app` → `403`, no `gokuProps`; `BlockedRequests` on `BLOCK_SOLVER_PROFILE` | No new attempts. 📸 `lab/evidence/08-fixed.png` |
-| 9 | Report | `aws cloudwatch get-metric-statistics … --metric-name CaptchasAttempted --dimensions Name=WebACL,Value=<name> Name=Rule,Value=ALL --period 86400 --statistics Sum` | One row per day |
-| 10 | Teardown | `disassociate-web-acl` → `delete-api-key` → `delete-web-acl --lock-token …` → `delete-load-balancer` | no errors |
+| 1 | Build | `aws s3api create-bucket --bucket <origin-bucket>`; `aws s3api put-public-access-block --bucket <origin-bucket> --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true` | Private bucket |
+| 2 | Build | `aws acm request-certificate --domain-name <lab-host> --validation-method DNS --region us-east-1`; validation CNAME in Route 53 | `ISSUED` |
+| 3 | Build | `aws wafv2 create-ip-set --scope CLOUDFRONT --name lab-me --ip-address-version IPV4 --addresses <my-ip>/32`; `aws wafv2 create-web-acl --scope CLOUDFRONT --name <acl> --default-action Allow={} --rules file://rules.json …` (P0 gate, P45 `CHAL_HTML` Challenge, P90 Bot Control Count) | Web ACL ARN; `--query 'WebACL.Rules[?Action.Captcha].Name'` → `[]` |
+| 4 | Build | `aws cloudfront create-origin-access-control …`; `aws cloudfront create-distribution-with-tags --distribution-config-with-tags file://dist.json` (`WebACLId`, alias, cert, redirect-to-https); bucket policy for OAC; Route 53 alias | Distribution `Deployed` |
+| 5 | Verify | `curl -s -o chal.html -w '%{http_code}' -H 'Accept: text/html' https://<lab-host>/app/`; `grep -oE 'gokuProps\|challenge\.js' chal.html` | `202` and the context markers (T0b) |
+| 6 | Verify | Solve the Challenge in 8 browser sessions; `aws cloudwatch get-metric-statistics --namespace AWS/WAFV2 --metric-name CaptchasAttempted --dimensions Name=WebACL,Value=<acl> Name=Rule,Value=ALL --period 300 --statistics Sum …` (also `ChallengesAttempted`, `CaptchaRequests`) | `ChallengesAttempted` > 0, `CaptchasAttempted` = 0 (T1). 📸 `lab/evidence/06-baseline.png` |
+| 7 | Break | No CLI equivalent. In a browser, take a fresh `202` page from `/app/`, load `captcha.js` from the `captcha.awswaf.com` host with the same identifiers, and submit 3 wrong answers (T6) | — |
+| 8 | Verify | Same `get-metric-statistics` with `Name=Rule,Value=CHAL_HTML` | `CaptchasAttempted` 3, `CaptchaRequests` 0. 📸 `lab/evidence/08-symptom.png` (CloudWatch metrics graph) |
+| 9 | Fix | `aws wafv2 update-web-acl … --rules file://rules-fixed.json` (priority-30 Block: `user-agent` + path, before the Challenge) | `NextLockToken` |
+| 10 | Verify | `curl -A '<bot-ua>' -H 'Accept: text/html' https://<lab-host>/app/` | `403`, no `gokuProps` (T4). 📸 `lab/evidence/10-fixed.png` |
+| 11 | Teardown | `python3 deploy_lab.py --profile <lab> teardown` (type the project name): log deliveries → logs bucket → Route 53 alias → disable and delete distribution → OAC → web ACL, IP set, API key → probe Lambda and role → certificate → origin bucket | no errors |
 
 The full commands, with copy buttons, are in the [interactive explainer](explainers/explainer.html#replicate).
 

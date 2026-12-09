@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NET-038 — Firewall Manager "block all traffic" kill switch for API Gateway stages</title>
+<style>
+:root{color-scheme:light;--bg:#fcfcfb;--card:#f1f0ec;--text:#0b0b0b;--sub:#52514e;--grid:#e4e3de;--acc:#2a78d6;--good:#008300;--bad:#c42b2b;--warn:#b26b00;--code:#ebeae5}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1a1a19;--card:#242422;--text:#f0efec;--sub:#c3c2b7;--grid:#33332f;--acc:#3987e5;--good:#0ca30c;--bad:#e66767;--warn:#e0a030;--code:#2c2c2a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:1.6rem;line-height:1.25;margin:0 0 8px}
+h2{font-size:1.25rem;margin:44px 0 10px;padding-top:10px;border-top:1px solid var(--grid)}
+h3{font-size:1.05rem;margin:22px 0 6px}
+.lead{color:var(--sub);font-size:1.05rem}
+nav{font-size:.9rem;color:var(--sub)}nav a{color:inherit;margin-right:10px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;word-break:break-word}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font-size:.82rem;line-height:1.45;margin:6px 0;white-space:pre}
+.card{background:var(--card);border-radius:10px;padding:14px 16px;margin:12px 0}
+.step{border-left:3px solid var(--acc)}
+.step.event{border-left-color:var(--bad)}
+.step.td{border-left-color:var(--warn)}
+.copy{float:right;font-size:.75rem;background:none;border:1px solid var(--grid);border-radius:6px;color:var(--sub);padding:2px 8px;cursor:pointer}
+.exp{font-size:.88rem;color:var(--sub);margin:6px 0 0}
+.ok{color:var(--good)}.ko{color:var(--bad)}.wn{color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:.88rem;margin:8px 0}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--grid);vertical-align:top}th{color:var(--sub);font-weight:600}
+.seg{display:inline-flex;border:1px solid var(--grid);border-radius:8px;overflow:hidden;margin:4px 0}
+.seg button{background:none;border:0;padding:6px 14px;font:inherit;font-size:.88rem;color:var(--sub);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.chain{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.rule{border:1px solid var(--grid);border-radius:8px;padding:8px 12px;transition:background .3s,border-color .3s}
+.rule.hit{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.rule.cnt{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.rule.pass{border-color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+.rule.skip{opacity:.45}
+.result{font-weight:600;font-size:1.05rem;margin-top:6px}
+.warn{border:1px solid var(--bad);border-radius:10px;padding:12px 16px;margin:12px 0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body><main>
+<h1>NET-038 — A "block all traffic" kill switch with Firewall Manager</h1>
+<p class="lead">A security team wants one central switch that blocks every HTTP request to its API Gateway stages during an incident. Today the switch would not work. This page shows why, and how to pre-stage it so one field arms it.</p>
+<nav><a href="#what">What FMS does</a><a href="#order">Evaluation order</a><a href="#now">Current state</a><a href="#design">Design</a><a href="#cli">Reproduce</a><a href="#teardown">Teardown</a></nav>
+
+<h2 id="what">1. What a Firewall Manager WAF policy does</h2>
+<p>AWS Firewall Manager (FMS) is a central service in an AWS Organization. The FMS administrator account writes a policy once. FMS applies it to every account and Region in the policy scope.</p>
+<p>A WAF policy (type <code>WAFV2</code>) does these things:</p>
+<ul>
+<li>It finds in-scope resources. Here, the resource type is <code>AWS::ApiGateway::Stage</code> (REST API stages only). FMS uses AWS Config in each member account to find them.</li>
+<li>It creates a web ACL in each member account. The name starts with <code>FMManagedWebACLV2-</code>.</li>
+<li>It puts the rule groups of the policy into that web ACL: <b>preProcess</b> groups first, <b>postProcess</b> groups last.</li>
+<li>If <b>remediation</b> is on, it associates the web ACL with each in-scope stage. If remediation is off, it only reports noncompliance.</li>
+</ul>
+<p>A resource accepts <b>one</b> web ACL. If the stage already has an account-owned web ACL, FMS replaces it only when <code>overrideCustomerWebACLAssociation</code> ("replace existing web ACLs") is <code>true</code>.</p>
+
+<h2 id="order">2. Evaluation order</h2>
+<p>AWS WAF evaluates rules in order. A terminating action (Block or Allow) stops evaluation. A rule group override of <b>COUNT</b> changes every rule action in the group to Count: the rule matches, emits metrics, and does not block. An override of <b>NONE</b> uses the actions in the rule group.</p>
+<p>Select the state of the first rule group and see the result of one request.</p>
+<div class="seg" role="group" aria-label="Block-All-Traffic override"><button id="bNone0" aria-pressed="true">Not in policy (today)</button><button id="bCount" aria-pressed="false">Override COUNT (armed)</button><button id="bNone" aria-pressed="false">Override NONE (event)</button></div>
+<div class="chain" id="chain">
+<div class="rule" id="r1"><b>preProcess 1 · Block-All-Traffic</b><br><small id="r1t"></small></div>
+<div class="rule" id="r2"><b>preProcess 2 · Test-Rule</b><br><small>override NONE · no match for a normal request</small></div>
+<div class="rule" id="r3"><b>postProcess</b><br><small>empty</small></div>
+<div class="rule" id="r4"><b>Default action · Allow</b></div>
+</div>
+<p class="result" id="res" aria-live="polite"></p>
+<p class="exp">AWS WAF acts on HTTP requests only. The TCP and TLS handshakes with API Gateway always complete. When WAF blocks, API Gateway returns <code>403</code>, header <code>x-amzn-ErrorType: ForbiddenException</code>, body <code>{"message":"Forbidden"}</code>. The backend receives nothing.</p>
+
+<h2 id="now">3. Current state: why the block would not land</h2>
+<p>Read-only API calls show this policy state:</p>
+<table>
+<tr><th>Field</th><th>Value</th></tr>
+<tr><td><code>preProcessRuleGroups</code></td><td><code>Test-Rule</code>, override NONE</td></tr>
+<tr><td><code>postProcessRuleGroups</code></td><td>empty</td></tr>
+<tr><td><code>defaultAction</code></td><td>ALLOW</td></tr>
+<tr><td><code>remediationEnabled</code></td><td class="ko">false</td></tr>
+<tr><td><code>overrideCustomerWebACLAssociation</code></td><td class="ko">false</td></tr>
+<tr><td><code>optimizeUnassociatedWebACL</code> / <code>deleteUnusedFMManagedResources</code></td><td>true / true</td></tr>
+<tr><td>Compliance, sandbox account</td><td>COMPLIANT, 0 violators</td></tr>
+</table>
+<ol>
+<li><b>The block group is not in the policy.</b> Only <code>Test-Rule</code> is referenced.</li>
+<li><b>Replace is off.</b> If the stage has an account-owned web ACL, FMS keeps it. The block never reaches the stage.</li>
+<li><b>Remediation is off.</b> FMS does not create or associate its web ACL.</li>
+<li><b>0 violators is suspicious.</b> With remediation off, an unprotected in-scope stage is normally noncompliant. Check that AWS Config records <code>AWS::ApiGateway::Stage</code> in <code>us-east-2</code>, that the API is a REST API, and that the Region matches. (Unconfirmed.)</li>
+<li><b>The statement has an exception.</b> <code>NOT(UriPath EXACTLY &lt;value&gt;)</code> blocks all requests except one exact path. Use a statement that always matches, for example a size constraint on <code>UriPath</code> with size <code>GE 0</code>, or document the exception.</li>
+</ol>
+
+<h2 id="design">4. Recommended design: the pre-staged kill switch</h2>
+<p>Do not build the block during the incident. Build it before, keep it in Count, and arm it with one field.</p>
+<div class="card">
+<ol>
+<li>Put <code>Block-All-Traffic</code> as the <b>first</b> preProcess group, override <b>COUNT</b>.</li>
+<li>Save the current web ACL association of every in-scope stage.</li>
+<li>Turn on remediation and "replace existing web ACLs".</li>
+<li>Scope the policy by tag or OU. Start with the sandbox account.</li>
+<li>Watch <code>CountedRequests</code> rise with normal traffic. That proves the switch is wired.</li>
+</ol>
+</div>
+<p><b>During the event:</b> change the override from COUNT to NONE with one <code>aws fms put-policy</code>. No association changes. Propagation takes minutes. <b>Rollback:</b> change it back to COUNT.</p>
+<p class="wn"><b>Cost of replace:</b> when FMS replaces an account web ACL, the rules of that web ACL are no longer evaluated. Move the rules you need into FMS rule groups first, or use <code>RETROFIT_EXISTING</code>.</p>
+
+<h2 id="cli">5. How to reproduce it (CLI-first)</h2>
+<div class="warn">⚠️ Run these steps only in lab accounts, never in production. Replace every <code>&lt;placeholder&gt;</code>. All commands use Region <code>us-east-2</code>.</div>
+<div id="steps"></div>
+
+<h2 id="teardown">6. Teardown</h2>
+<div class="warn">⚠️ Lab accounts only. These commands delete resources. Confirm the account with <code>aws sts get-caller-identity</code> before each one.</div>
+<div id="tdsteps"></div>
+<p class="exp">Next step: build this lab and replace the design notes with observed results (propagation time, metric dimensions).</p>
+</main>
+<script>
+const S=[
+["Confirm the FMS administrator account","admin",`aws fms get-admin-account --region us-east-2`,"<code>AdminAccount</code> is your admin account, <code>RoleStatus = READY</code>."],
+["Read the policy content","admin",`aws fms get-policy --policy-id <policy-id> --region us-east-2 \\
+  --query 'Policy.SecurityServicePolicyData.ManagedServiceData' --output text | jq .`,"Only <code>Test-Rule</code> in <code>preProcessRuleGroups</code>; <code>overrideCustomerWebACLAssociation: false</code>."],
+["Check that AWS Config records API Gateway stages","member",`aws configservice describe-configuration-recorders --region us-east-2 \\
+  --query 'ConfigurationRecorders[].recordingGroup'`,"<code>allSupported: true</code>, or <code>AWS::ApiGateway::Stage</code> in <code>resourceTypes</code>."],
+["Confirm the stage is a REST API stage","member",`aws apigateway get-stages --rest-api-id <api-id> --region us-east-2 \\
+  --query 'item[].stageName'`,"<code>[\"&lt;stage&gt;\"]</code>. An error means it is not a REST API."],
+["Save the current web ACL association","member",`aws wafv2 get-web-acl-for-resource --region us-east-2 \\
+  --resource-arn arn:aws:apigateway:us-east-2::/restapis/<api-id>/stages/<stage> \\
+  --query 'WebACL.[Name,ARN]'`,"Save the output. Empty output means no web ACL."],
+["Record the baseline response","any",`curl -s -o /dev/null -w '%{http_code}\\n' \\
+  https://<api-id>.execute-api.us-east-2.amazonaws.com/<stage>/`,"<code>200</code>"],
+["Arm the switch: Block-All first with COUNT, remediation and replace on","admin",`aws fms get-policy --policy-id <policy-id> --region us-east-2 --query 'Policy' > policy.json
+# Edit policy.json: RemediationEnabled=true; in ManagedServiceData put Block-All-Traffic first
+# with "overrideAction":{"type":"COUNT"} and set "overrideCustomerWebACLAssociation":true.
+# Keep PolicyUpdateToken.
+aws fms put-policy --policy file://policy.json --region us-east-2`,"A new <code>PolicyUpdateToken</code>."],
+["Check compliance","admin",`aws fms list-compliance-status --policy-id <policy-id> --region us-east-2
+aws fms get-compliance-detail --policy-id <policy-id> --member-account <ACCOUNT_SANDBOX> --region us-east-2`,"<code>COMPLIANT</code> and no violators, after a few minutes."],
+["Check the new association","member",`aws wafv2 get-web-acl-for-resource --region us-east-2 \\
+  --resource-arn arn:aws:apigateway:us-east-2::/restapis/<api-id>/stages/<stage> \\
+  --query 'WebACL.Name' --output text`,"A name that starts with <code>FMManagedWebACLV2-</code>."],
+["Confirm traffic passes and the switch counts","member",`curl -s -o /dev/null -w '%{http_code}\\n' https://<api-id>.execute-api.us-east-2.amazonaws.com/<stage>/
+aws cloudwatch list-metrics --namespace AWS/WAFV2 --region us-east-2 \\
+  --dimensions Name=WebACL,Value=<FMManagedWebACLV2-...>
+aws cloudwatch get-metric-statistics --namespace AWS/WAFV2 --metric-name CountedRequests \\
+  --dimensions Name=WebACL,Value=<FMManagedWebACLV2-...> Name=Region,Value=us-east-2 Name=Rule,Value=ALL \\
+  --start-time <t-15m> --end-time <now> --period 300 --statistics Sum --region us-east-2`,"<code>200</code>; <code>Sum</code> rises with each request. 📸 Checkpoint: WAF console, web ACL rules, in the member account. <code>screencapture -iW lab/evidence/01-armed-count.png</code>",""],
+["Event: flip the override to NONE","admin",`# Fresh token first, then set the Block-All-Traffic overrideAction to {"type":"NONE"}
+aws fms get-policy --policy-id <policy-id> --region us-east-2 --query 'Policy' > policy.json
+aws fms put-policy --policy file://policy.json --region us-east-2`,"A new <code>PolicyUpdateToken</code>. Note the time.","event"],
+["Verify the block","any",`curl -s -i https://<api-id>.execute-api.us-east-2.amazonaws.com/<stage>/ | head -n 20`,"<code>HTTP/2 403</code>, <code>x-amzn-ErrorType: ForbiddenException</code>, body <code>{\"message\":\"Forbidden\"}</code>. <code>BlockedRequests</code> rises. 📸 Checkpoint: terminal with the 403 and the metric graph. <code>screencapture -iW lab/evidence/02-blocked.png</code>","event"],
+["Roll back: flip the override to COUNT","admin",`aws fms get-policy --policy-id <policy-id> --region us-east-2 --query 'Policy' > policy.json
+# set overrideAction back to {"type":"COUNT"}
+aws fms put-policy --policy file://policy.json --region us-east-2`,"The baseline <code>curl</code> returns <code>200</code> again."]
+];
+const T=[
+["Delete the policy and its web ACLs","admin",`aws fms delete-policy --policy-id <policy-id> --delete-all-policy-resources --region us-east-2`,"FMS disassociates and deletes its web ACLs."],
+["Restore the saved association (only if step 5 returned one)","member",`aws wafv2 associate-web-acl --region us-east-2 --web-acl-arn <saved-web-acl-arn> \\
+  --resource-arn arn:aws:apigateway:us-east-2::/restapis/<api-id>/stages/<stage>`,"No output."],
+["Delete the test rule groups and the test stage","admin + member",`aws wafv2 delete-rule-group --name Block-All-Traffic --scope REGIONAL --id <id> --lock-token <token> --region us-east-2
+aws wafv2 delete-rule-group --name Test-Rule --scope REGIONAL --id <id> --lock-token <token> --region us-east-2
+aws apigateway delete-stage --rest-api-id <api-id> --stage-name <stage> --region us-east-2`,"No errors."]
+];
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function render(id,arr,cls){const el=document.getElementById(id);arr.forEach((x,i)=>{
+el.insertAdjacentHTML("beforeend",`<div class="card step ${x[4]||cls||""}"><button class="copy" data-c="${encodeURIComponent(x[2])}">Copy</button><b>${i+1}. ${x[0]}</b> <small>· ${x[1]} account</small><pre>${esc(x[2])}</pre><p class="exp">Expected: ${x[3]}</p></div>`)});}
+render("steps",S);render("tdsteps",T,"td");
+document.addEventListener("click",e=>{const b=e.target.closest(".copy");if(!b)return;const t=decodeURIComponent(b.dataset.c);
+const done=()=>{b.textContent="Copied";setTimeout(()=>b.textContent="Copy",1200)};
+if(navigator.clipboard){navigator.clipboard.writeText(t).then(done,()=>{})}else{const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove();done()}});
+const states={
+none0:{t:"not referenced by the policy",c:["skip","pass?","",""],r:"Allowed → 200. The block group is not in the web ACL.",k:"ok"},
+count:{t:"override COUNT · rule matches every request → Count, evaluation continues",c:["cnt","","","pass"],r:"Allowed → 200. CountedRequests +1: the switch is armed.",k:"ok"},
+none:{t:"override NONE · rule action Block → evaluation stops",c:["hit","skip","skip","skip"],r:"Blocked → 403 ForbiddenException. The backend gets nothing.",k:"ko"}};
+function set(k){const s=states[k];document.getElementById("r1t").textContent=s.t;
+["r1","r2","r3","r4"].forEach((id,i)=>{const el=document.getElementById(id);el.className="rule "+(k==="none0"?(i===3?"pass":i===0?"skip":""):s.c[i])});
+const r=document.getElementById("res");r.textContent=s.r;r.className="result "+s.k;
+[["bNone0","none0"],["bCount","count"],["bNone","none"]].forEach(([b,v])=>document.getElementById(b).setAttribute("aria-pressed",v===k))}
+document.getElementById("bNone0").onclick=()=>set("none0");document.getElementById("bCount").onclick=()=>set("count");document.getElementById("bNone").onclick=()=>set("none");
+set("none0");
+</script>
+</body></html>

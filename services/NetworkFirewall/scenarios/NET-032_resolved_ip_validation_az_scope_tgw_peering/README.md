@@ -1,7 +1,7 @@
 # NET-032 — Network Firewall Resolved IP Validation: Wrong Availability Zone for Clients Behind a Transit Gateway Peering
 
 **Tier:** Lab — reproducible end to end
-**Status:** Case analysis written on 2026-11-25 from a sanitized field case. Lab run twice: 2026-11-25 in us-west-2 and 2026-12-03 in the field's own opt-in Region, with no context features, like the field (`lab/deploy_lab.py --prefix --region`). **Neither run reproduced the field symptom:** both carry the client's AZ across the TGW peering. AWS confirmed a service-side defect in the field firewall: no client AZ reaches the validation there, and the engine silently falls back to the endpoint's AZ. The trigger specific to the field environment is under investigation.
+**Status:** Case analysis written on 2026-11-25 from a sanitized field case. Lab run twice: 2026-11-25 in us-west-2 and 2026-12-03 in the field's own opt-in Region, with no context features, like the field (`lab/deploy_lab.py --prefix --region`). **Neither run reproduced the field symptom:** both carry the client's AZ across the TGW peering. AWS confirmed a service-side defect in the field firewall: no client AZ reaches the validation there, and the engine silently falls back to the endpoint's AZ. The trigger specific to the field environment is under investigation. Field tests on 2026-12-08/09 confirmed the endpoint-AZ signature (see Field tests).
 **Services:** AWS Network Firewall (transit gateway-attached firewall, Suricata, resolved IP validation) · AWS Transit Gateway (peering attachment) · Route 53 Resolver · Route 53 Resolver DNS Firewall · CloudWatch · Elastic Load Balancing
 
 [Architecture](architecture.png) · [Lab topology](lab-topology.png) · [Architecture (draw.io)](architecture.drawio) · [Interactive explainer](explainers/explainer.html)
@@ -91,7 +91,28 @@ T7  cli2-az2 resolves app, connects                          10/10 on every IP
 | AZ used for validation | the endpoint's | the client's | the client's |
 | Server VPC | another account | same account | same account |
 
-What this rules out: the peering itself, the Region, and the absence of context features. What is left is specific to the field environment. Two visible differences: the endpoint selection, and the cross-account server VPC.
+**Appliance mode (2026-12-04):** enabling `ApplianceModeSupport` on the client and server VPC attachments didn't change the result: validation still used the client's AZ and the endpoint was still chosen per flow (`lab/evidence.md`). The field attachments have appliance mode disabled, like the lab.
+
+What this rules out: the peering itself, the Region, the absence of context features, and appliance mode. What is left is specific to the field environment. Two visible differences: the endpoint selection, and the cross-account server VPC.
+
+## Field tests (2026-12-08 and 2026-12-09, during firewall-side packet captures)
+
+The customer ran controlled tests in two 15-minute windows while AWS captured on the firewall hosts. Destinations: the load balancer IPs in az2 and az3, same name and rule (sid 5010). A pre-check without DNS (`curl --resolve`) ran before each window.
+
+```
+12-08  pre-check, no DNS     client az2      az2 3/3   az3 0/3
+12-08  client az2 resolves, then loop       az2 10/10 az3 0/10   (handshake OK, ClientHello retransmitted, no reply)
+12-08  same loop, repeated                  az2 10/10 az3 0/10
+12-09  pre-check, no DNS     client az2      az2 pass  az3 fail
+12-09  pre-check, no DNS     client az3      az2 pass  az3 fail
+12-09  run 1: client az2 resolves, loop     az2 10/10 az3 0/10
+12-09  run 2: client az3 resolves (first lookup from that client), loop
+                                            az2 10/10 az3 10/10
+```
+
+- The az3 client passes to the az2 destination with no resolution from az3. With client-AZ validation it would fail.
+- A resolution in az2 doesn't fix the az3 destination. A resolution in az3 fixes it at once.
+- The resolution that counts is the one in the **endpoint's** AZ, which matches the field signature. The appliance-mode retest on the two test attachments was still pending at this point.
 
 ## Root Cause (service-side defect; trigger under investigation)
 
@@ -146,6 +167,7 @@ Cache retention after the TTL: the documentation says that a resolution is kept 
 - Run the same test twice: client through the peering, then client attached directly to the firewall's TGW. The second run isolates the peering as the variable.
 - `deploy_lab.py --prefix <name> --region <region>` builds a fresh copy with new names and its own state file, for example in another Region. Opt-in Regions must be enabled on the account first, and any Region-restriction SCP must allow the Region.
 - For every test, use a new name (`app3`, `app4`, …): add a PHZ record and a `pass tls` rule with SNI + `aws_route_53_resolved_domain` for it, and make sure only one client resolves it.
+- ALB node IPs can change while the lab runs. Before each run, read the current IPs from the ALB network interfaces and update the state file and the PHZ records; otherwise probes connect to old IPs and look like drops.
 - Enable Resolver query logging on the client and server VPCs, so that the DNS log proves which client resolved which name. Teardown removes it.
 
 ### Replication Method — CLI-first

@@ -63,3 +63,23 @@ T7 cli2-az2  endpoint az2: 14 pass   endpoint az3: 16 pass
 
 ## Conclusion
 Same as us-west-2: validation used the client's AZ through the peering, in the field Region and without context features. The field symptom did not reproduce.
+
+# NET-032 lab evidence — 2026-12-04, appliance mode test (prefix net032b, the field Region)
+
+Question tested: does enabling appliance mode on the VPC attachments change which AZ resolved IP validation uses, or how the firewall endpoint is chosen? (Appliance mode is a VPC-attachment option; peering attachments don't have it.)
+Each phase uses a new name resolved only by cli-az3. ALB IPs at the time: az1 10.43.1.14, az2 10.43.2.100, az3 10.43.3.202.
+
+```
+B0 18:44 baseline (appliance mode off)  cli-az2 app (DNS)         az1 5/5  az2 5/5  az3 5/5
+A  18:45 ApplianceModeSupport=enable on the client VPC attachment (tgw-cli)
+   A-T4 cli-az2 app6 (no DNS)   az1 0/6  az2 0/6  az3 0/6
+   A-T5 cli-az3 app6 (no DNS)   az1 6/6  az2 6/6  az3 6/6   endpoints: az2 8, az3 10
+B  18:47 + enable on the server VPC attachment (tgw-fw)
+   B-T4 cli-az2 app7 (no DNS)   az1 0/6  az2 0/6  az3 0/6
+   B-T5 cli-az3 app7 (no DNS)   az1 6/6  az2 6/6  az3 6/6   endpoints: az2 11, az3 7
+B1 18:51 both reverted to disable       cli-az2 app (DNS)         az1 5/5  az2 5/5  az3 5/5
+```
+
+Conclusion: appliance mode doesn't change the result. Validation still uses the client's AZ and the endpoint is still chosen per flow.
+
+Note: a first run at 18:15–18:21 UTC is invalid. The ALB had replaced its nodes and the probes connected to the old IPs (SYN-only flows, no reply). The lab state and the PHZ records were updated to the new ALB IPs before the valid run.

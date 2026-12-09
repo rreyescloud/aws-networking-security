@@ -33,6 +33,8 @@ Scenarios come in two tiers, declared at the top of every scenario README so you
 - **[NET-023](services/WAF/scenarios/NET-023_per_account_login_failure_limiting/)** — Per-account login failure limiting on a custom OAuth token endpoint · SaaS
 - **[NET-024](services/WAF/scenarios/NET-024_custom_block_response_managed_rule_groups/)** — One custom block response for every WAF block, including AWS managed rule groups · Banking
 - **[NET-035](services/WAF/scenarios/NET-035_brotli_decoder_cve_header_rule_before_terminating_allows/)** — Brotli decoder CVE behind CloudFront: block the `Content-Encoding` header before terminating Allow rules · Transportation
+- **[NET-036](services/WAF/scenarios/NET-036_captcha_attempts_billed_on_challenge_only_webacl/)** — CAPTCHA attempts billed on a Challenge-only web ACL: block the solver before the interstitial · Public Sector
+- **[NET-038](services/WAF/FirewallManager/scenarios/NET-038_fms_block_all_playbook_apigw_stage_staged_rollout/)** — Firewall Manager "block all traffic" incident playbook: a pre-staged kill switch for API Gateway stages · Insurance
 
 **Case analysis**
 
@@ -51,7 +53,6 @@ Scenarios come in two tiers, declared at the top of every scenario README so you
 - **[NET-032](services/NetworkFirewall/scenarios/NET-032_resolved_ip_validation_az_scope_tgw_peering/)** — Network Firewall resolved IP validation fails across AZs for clients behind a TGW peering · Consumer Internet / On-demand Services
 - **[NET-037](services/NetworkFirewall/scenarios/NET-037_resolved_domain_only_domain_list_stateful_engine_stall/)** — Network Firewall stateful engine stall with a resolved-domain-only domain list · Media / Education
 - **[NET-034](services/WAF/scenarios/NET-034_recon_tool_preventive_baseline_blue_green_fms/)** — Automated reconnaissance tool with a known User-Agent: a preventive WAF baseline for blue/green web ACLs · Public Sector
-- **[NET-036](services/WAF/scenarios/NET-036_captcha_attempts_billed_on_challenge_only_webacl/)** — CAPTCHA attempts billed on a Challenge-only web ACL: block the solver before the interstitial · Public Sector
 - **[NET-033](services/WAF/scenarios/NET-033_agentic_attack_tool_static_fingerprints_count_mode_controls/)** — Agentic attack tool evades static fingerprint rules: the controls that would stop it are in Count · HR Tech
 
 ## Structure
